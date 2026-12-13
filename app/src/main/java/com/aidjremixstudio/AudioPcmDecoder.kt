@@ -147,6 +147,11 @@ object AudioPcmDecoder {
         return output.array()
     }
 
+    internal fun resamplePcm16StereoFile(source: File, destination: File, sourceRate: Int, targetRate: Int) {
+        require(sourceRate > 0 && targetRate in setOf(44100, 48000, 96000))
+        resample(source, destination, sourceRate, targetRate)
+    }
+
     private fun resample(source: File, destination: File, sourceRate: Int, targetRate: Int) {
         val sourceFrames = source.length() / 4L
         val targetFrames = (sourceFrames.toDouble() * targetRate / sourceRate).toLong().coerceAtLeast(1L)
