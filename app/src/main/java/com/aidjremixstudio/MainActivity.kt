@@ -33,6 +33,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
 import java.util.Locale
 
 private val Ink = Color(0xFF0B0D13)
@@ -71,6 +73,8 @@ private fun RemixDashboard() {
     var modelBusy by remember { mutableStateOf(false) }
     var modelProgress by remember { mutableIntStateOf(0) }
     var isSeparating by remember { mutableStateOf(false) }
+    var separationProgress by remember { mutableIntStateOf(0) }
+    var separationJob by remember { mutableStateOf<Job?>(null) }
     var modelStatus by remember { mutableStateOf(if (stemModelReady) "Model file found • verify runtime" else "AI stem model belum diunduh • 52 MB") }
     val scope = rememberCoroutineScope()
     val exportPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/wav")) { target ->
@@ -91,15 +95,25 @@ private fun RemixDashboard() {
     val stemZipPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { target ->
         val source = songUri
         if (target != null && source != null) {
-            scope.launch {
+            separationProgress = 0
+            separationJob = scope.launch {
                 isSeparating = true
-                modelStatus = "Memproses seluruh lagu dengan SCNet per segmen…"
+                modelStatus = "Memproses seluruh lagu dengan SCNet…"
                 try {
-                    StemSeparationProcessor.exportFullTrackZip(context, source, target)
+                    StemSeparationProcessor.exportFullTrackZip(context, source, target) { value ->
+                        separationProgress = value
+                        modelStatus = "Memisahkan audio… $value%"
+                    }
                     modelStatus = "Berhasil: ZIP berisi 4 stem sepanjang lagu."
+                } catch (e: CancellationException) {
+                    modelStatus = "Pemisahan dibatalkan."
+                    throw e
                 } catch (e: Exception) {
                     modelStatus = "Pemisahan gagal: ${e.message ?: "format audio tidak didukung"}"
-                } finally { isSeparating = false }
+                } finally {
+                    isSeparating = false
+                    separationJob = null
+                }
             }
         }
     }
@@ -361,15 +375,25 @@ private fun RemixDashboard() {
                     Spacer(Modifier.width(8.dp))
                     Text(if (modelBusy) "MENYIAPKAN MODEL…" else if (stemModelReady) "PERIKSA MODEL AI" else "UNDUH MODEL AI (52 MB)")
                 }
-                Button(
-                    enabled = songUri != null && stemModelReady && !modelBusy && !isSeparating,
-                    onClick = { stemZipPicker.launch("AI-DJ-SCNet-Stems-Preview.zip") },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = Panel2, contentColor = Gold)
-                ) {
-                    Icon(Icons.Default.GraphicEq, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (isSeparating) "MEMISAHKAN SELURUH LAGU…" else "PISAHKAN SELURUH LAGU")
+                if (isSeparating) {
+                    LinearProgressIndicator(progress = { separationProgress / 100f }, modifier = Modifier.fillMaxWidth(), color = Gold, trackColor = Panel2)
+                    Text("$separationProgress% selesai", color = Gold, fontSize = 11.sp)
+                    OutlinedButton(onClick = { separationJob?.cancel() }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.Close, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("BATALKAN PEMISAHAN")
+                    }
+                } else {
+                    Button(
+                        enabled = songUri != null && stemModelReady && !modelBusy,
+                        onClick = { stemZipPicker.launch("AI-DJ-SCNet-Stems-Preview.zip") },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Panel2, contentColor = Gold)
+                    ) {
+                        Icon(Icons.Default.GraphicEq, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("PISAHKAN SELURUH LAGU")
+                    }
                 }
                 Text(
                     "Memisahkan seluruh lagu menjadi vokal, drum, bass, dan instrumen. Audio multi-sample-rate dikonversi otomatis ke 44.1 kHz; pemrosesan memakai segmen 7,8 detik dengan crossfade 1 detik. Perlu ruang penyimpanan sementara yang cukup.",
