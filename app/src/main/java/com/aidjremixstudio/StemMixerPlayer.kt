@@ -14,18 +14,22 @@ class StemMixerPlayer {
     @Volatile private var volumes = floatArrayOf(0.85f, 0.85f, 0.85f, 0.85f)
     @Volatile private var mutes = booleanArrayOf(false, false, false, false)
     @Volatile private var solo = -1
+    @Volatile private var masterVolume = 0.90f
+    @Volatile private var limiterEnabled = true
     private var track: AudioTrack? = null
     private var worker: Thread? = null
 
-    fun updateMix(volumeValues: List<Float>, muteValues: List<Boolean>, soloIndex: Int) {
+    fun updateMix(volumeValues: List<Float>, muteValues: List<Boolean>, soloIndex: Int, masterVolume: Float = 0.90f, limiterEnabled: Boolean = true) {
         volumes = FloatArray(4) { volumeValues.getOrElse(it) { 0f }.coerceIn(0f, 1f) }
         mutes = BooleanArray(4) { muteValues.getOrElse(it) { false } }
         solo = soloIndex
+        this.masterVolume = masterVolume.coerceIn(0f, 1f)
+        this.limiterEnabled = limiterEnabled
     }
 
-    fun start(files: List<File>, volumeValues: List<Float>, muteValues: List<Boolean>, soloIndex: Int, onFinished: () -> Unit) {
+    fun start(files: List<File>, volumeValues: List<Float>, muteValues: List<Boolean>, soloIndex: Int, masterVolume: Float = 0.90f, limiterEnabled: Boolean = true, onFinished: () -> Unit) {
         require(files.size == 4 && files.all { it.exists() && it.length() >= 4L }) { "Empat file stem belum lengkap." }
-        updateMix(volumeValues, muteValues, soloIndex)
+        updateMix(volumeValues, muteValues, soloIndex, masterVolume, limiterEnabled)
         stopped.set(false)
         val minBuffer = AudioTrack.getMinBufferSize(
             44100,
@@ -63,6 +67,8 @@ class StemMixerPlayer {
                     val gains = volumes
                         val mutedNow = mutes
                         val soloNow = solo
+                        val masterNow = masterVolume
+                        val limiterNow = limiterEnabled
                         for (frame in 0 until readFrames) {
                             for (channel in 0..1) {
                                 var mixed = 0f
@@ -71,7 +77,9 @@ class StemMixerPlayer {
                                         mixed += source[stem][frame * 2 + channel] * gains[stem]
                                     }
                                 }
-                                output[frame * 2 + channel] = mixed.coerceIn(-32768f, 32767f).roundToInt().toShort()
+                                val mastered = mixed * masterNow
+                                val finalSample = if (limiterNow) mastered.coerceIn(-32700f, 32700f) else mastered.coerceIn(-32768f, 32767f)
+                                output[frame * 2 + channel] = finalSample.roundToInt().toShort()
                             }
                         }
                         var offset = 0
