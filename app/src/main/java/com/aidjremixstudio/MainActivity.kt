@@ -87,7 +87,7 @@ private fun RemixDashboard() {
     var mixerLimiterEnabled by remember { mutableStateOf(true) }
     var beatEnabled by remember { mutableStateOf(false) }
     var beatStyle by remember { mutableStateOf("Basic") }
-    var beatLevel by remember { mutableFloatStateOf(55f) }
+    var beatLevel by remember { mutableFloatStateOf(55f) }\n    var performanceMode by remember { mutableStateOf("Off") }\n    var performanceAmount by remember { mutableFloatStateOf(75f) }
     var mixerStatus by remember { mutableStateOf("Pisahkan lagu untuk membuka mixer 4 stem.") }
     var mixerPlayer by remember { mutableStateOf<StemMixerPlayer?>(null) }
     var modelStatus by remember { mutableStateOf(if (stemModelReady) "Model file found • verify runtime" else "AI stem model belum diunduh • 52 MB") }
@@ -114,7 +114,7 @@ private fun RemixDashboard() {
                 isExporting = true
                 mixerStatus = "Mengekspor hasil gabungan 4 stem…"
                 try {
-                    StemMixExporter.export(context, files, target, mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled, sourceBpm, bpm, beatEnabled, beatStyle, beatLevel / 100f)
+                    StemMixExporter.export(context, files, target, mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled, sourceBpm, bpm, beatEnabled, beatStyle, beatLevel / 100f, performanceMode, performanceAmount / 100f)
                     mixerStatus = "Mix WAV berhasil disimpan."
                 } catch (e: Exception) {
                     mixerStatus = "Ekspor mix gagal: ${e.message ?: "periksa ruang penyimpanan"}"
@@ -549,6 +549,28 @@ private fun RemixDashboard() {
                     colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold, inactiveTrackColor = Panel2)
                 )
                 Text("Beat dibuat secara sintetis di perangkat, bukan sampel lagu. Ini lapisan iringan dasar; belum mengganti aransemen asli menjadi genre penuh.", color = Muted, fontSize = 10.sp)
+                Text("DJ PERFORMANCE EFFECTS", color = Gold, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                Text("Pilih efek ritmis. Perubahan berlaku langsung saat preview dan ikut diekspor ke WAV.", color = Muted, fontSize = 10.sp)
+                FlowGenreGrid(listOf("Off", "Beat Repeat", "Stutter", "Beat Roll"), performanceMode) { mode ->
+                    performanceMode = mode
+                    mixerPlayer?.updatePerformance(performanceMode, performanceAmount / 100f)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Effect depth", color = Color.White, fontSize = 12.sp)
+                    Spacer(Modifier.weight(1f))
+                    Text("${performanceAmount.toInt()}%", color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+                Slider(
+                    enabled = mixerFiles != null && performanceMode != "Off",
+                    value = performanceAmount,
+                    onValueChange = { value ->
+                        performanceAmount = value
+                        mixerPlayer?.updatePerformance(performanceMode, performanceAmount / 100f)
+                    },
+                    valueRange = 0f..100f,
+                    colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold, inactiveTrackColor = Panel2)
+                )
+                Text("Beat Repeat mengulang pulsa pada ketukan terakhir setiap bar; Stutter memberi potongan ritmis sepanjang lagu; Beat Roll mempercepat pulsa pada akhir bar. Ini efek gating sederhana, bukan sampler loop audio penuh.", color = Muted, fontSize = 10.sp)
                 Text("MASTER OUTPUT", color = Gold, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Master volume", color = Color.White, fontSize = 12.sp)
@@ -593,7 +615,7 @@ private fun RemixDashboard() {
                                     val files = mixerFiles ?: error("Stem belum tersedia.")
                                     val engine = StemMixerPlayer()
                                     mixerPlayer = engine
-                                    engine.start(files, mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled, sourceBpm, bpm, beatEnabled, beatStyle, beatLevel / 100f) {
+                                    engine.start(files, mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled, sourceBpm, bpm, beatEnabled, beatStyle, beatLevel / 100f, performanceMode, performanceAmount / 100f) {
                                         Handler(Looper.getMainLooper()).post {
                                             mixerPlaying = false
                                             if (mixerStatus.startsWith("Memutar")) mixerStatus = "Preview selesai."
