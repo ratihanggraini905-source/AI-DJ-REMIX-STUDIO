@@ -120,7 +120,8 @@ object StemMixExporter {
                             val eq = if (channel == 0) eqLeft else eqRight
                             mixed = eq.process(mixed, 44100, eqLowDb, eqMidDb, eqHighDb)
                             val mastering = if (channel == 0) masteringLeft else masteringRight
-                            val finalSample = mastering.process(mixed * masterVolume.coerceIn(0f, 1f) * section.mixGain, 44100, compressorAmount, limiterEnabled, limiterCeilingDb, outputGainDb)
+                            val transitionGain = DjAutoTransitionEngine.gainAt(outputFrame + frame, frames, 44100, targetBpm, arrangementGenre)
+                            val finalSample = mastering.process(mixed * masterVolume.coerceIn(0f, 1f) * section.mixGain * transitionGain, 44100, compressorAmount, limiterEnabled, limiterCeilingDb, outputGainDb)
                             buffer.putShort(finalSample.toInt().toShort())
                         }
                     }
