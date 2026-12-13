@@ -209,9 +209,10 @@ object StemSeparationProcessor {
                     } else {
                         val old = pending ?: error("Buffer crossfade tidak tersedia.")
                         val blendCount = minOf(overlap, valid)
+                        val writeUntil = if (hasNext) stride else valid
                         for (stem in 0 until 4) {
                             writeCrossfade(outputs[stem], old[stem], result.stems[stem], blendCount)
-                            if (valid > overlap) writeFrames(outputs[stem], result.stems[stem], overlap, valid)
+                            if (writeUntil > overlap) writeFrames(outputs[stem], result.stems[stem], overlap, writeUntil)
                         }
                         if (hasNext) {
                             pending = Array(4) { stem ->
