@@ -20,10 +20,15 @@ object StemMixExporter {
         mutes: List<Boolean>,
         solo: Int,
         masterVolume: Float = 1f,
-        limiterEnabled: Boolean = true
+        limiterEnabled: Boolean = true,
+        sourceBpm: Float = 120f,
+        targetBpm: Float = 120f
     ) = withContext(Dispatchers.IO) {
         require(files.size == 4 && files.all { it.exists() && it.length() >= 4L }) { "Empat stem belum tersedia." }
-        val frames = files.minOf { it.length() / 4L }
+        val sourceFrames = files.minOf { it.length() / 4L }
+        require(sourceFrames > 0L) { "Stem kosong." }
+        val speed = (targetBpm.coerceIn(70f, 180f) / sourceBpm.coerceIn(70f, 180f)).toDouble()
+        val frames = kotlin.math.ceil(sourceFrames / speed).toLong()
         require(frames > 0L && frames * 4L <= 0xFFFFFFFFL - 36L) { "Durasi terlalu panjang untuk WAV standar." }
         val output = context.contentResolver.openOutputStream(destination, "w") ?: error("Tidak dapat membuka lokasi ekspor.")
         BufferedOutputStream(output).use { out ->
@@ -32,27 +37,38 @@ object StemMixExporter {
             try {
                 val framesPerBlock = 4096
                 val samplesPerBlock = framesPerBlock * 2
-                val source = Array(4) { ShortArray(samplesPerBlock) }
+                val source = Array(4) { ShortArray(samplesPerBlock * 2 + 4) }
                 val bytes = ByteArray(samplesPerBlock * 2)
                 val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+                var outputFrame = 0L
                 var remaining = frames
                 val gains = FloatArray(4) { volumes.getOrElse(it) { 0f }.coerceIn(0f, 1f) }
                 val muted = BooleanArray(4) { mutes.getOrElse(it) { false } }
                 while (remaining > 0L) {
                     val blockFrames = minOf(framesPerBlock.toLong(), remaining).toInt()
+                    val sourceStart = (outputFrame * speed).toLong()
+                    val sourceEnd = minOf(sourceFrames, kotlin.math.ceil((outputFrame + blockFrames) * speed).toLong() + 1L)
+                    val sourceFramesNeeded = (sourceEnd - sourceStart).coerceAtLeast(0L).toInt()
                     for (stem in 0 until 4) {
-                        val raw = ByteArray(blockFrames * 4)
+                        val raw = ByteArray(sourceFramesNeeded * 4)
+                        readers[stem].seek(sourceStart * 4L)
                         readers[stem].readFully(raw)
                         val input = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN)
-                        for (i in 0 until blockFrames * 2) source[stem][i] = input.short
+                        for (i in 0 until sourceFramesNeeded * 2) source[stem][i] = input.short
                     }
                     buffer.clear()
                     for (frame in 0 until blockFrames) {
+                        val sourcePosition = (outputFrame + frame) * speed - sourceStart
+                        val sourceIndex = sourcePosition.toInt().coerceIn(0, (sourceFramesNeeded - 1).coerceAtLeast(0))
+                        val fraction = (sourcePosition - sourceIndex).toFloat()
+                        val nextIndex = (sourceIndex + 1).coerceAtMost((sourceFramesNeeded - 1).coerceAtLeast(0))
                         for (channel in 0..1) {
                             var mixed = 0f
                             for (stem in 0 until 4) {
                                 if (!muted[stem] && (solo < 0 || solo == stem)) {
-                                    mixed += source[stem][frame * 2 + channel] * gains[stem]
+                                    val a = source[stem][sourceIndex * 2 + channel].toFloat()
+                                    val b = source[stem][nextIndex * 2 + channel].toFloat()
+                                    mixed += (a + (b - a) * fraction) * gains[stem]
                                 }
                             }
                             val mastered = mixed * masterVolume.coerceIn(0f, 1f)
@@ -62,6 +78,7 @@ object StemMixExporter {
                         }
                     }
                     out.write(bytes, 0, blockFrames * 4)
+                    outputFrame += blockFrames
                     remaining -= blockFrames
                 }
             } finally {
