@@ -33,7 +33,8 @@ import kotlin.math.sin
  * model windows with a 1 s overlap/crossfade. Model input is always 44.1 kHz.
  */
 object StemSeparationProcessor {
-    private val names = listOf("vocals.wav", "drums.wav", "bass.wav", "other-instruments.wav")
+     // Keep this order aligned with official SCNet default sources: drums, bass, other, vocals.
+    private val names = listOf("drums.wav", "bass.wav", "other-instruments.wav", "vocals.wav")
     private const val OVERLAP_SECONDS = 1.0
 
     private data class Decoded(val file: File, val sampleRate: Int, val channels: Int, val frames: Long)
@@ -72,7 +73,7 @@ object StemSeparationProcessor {
                         zip.write(("AI DJ REMIX STUDIO - SCNet full-track stems\n" +
                             "Seluruh lagu diproses per segmen dengan overlap crossfade 1 detik.\n" +
                             "Input: ${decoded.sampleRate} Hz, ${decoded.channels} channel; model internal: 44100 Hz stereo.\n" +
-                            "Stem order: vocals, drums, bass, other instruments.\n" +
+                            "Stem order follows official SCNet: drums, bass, other instruments, vocals.\n" +
                             "Pemrosesan dilakukan lokal di perangkat.\n").toByteArray(Charsets.UTF_8))
                         zip.closeEntry()
                     }
