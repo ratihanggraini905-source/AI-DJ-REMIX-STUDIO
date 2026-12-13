@@ -42,7 +42,9 @@ object StemMixExporter {
         outputSampleRate: Int = 44100
     ) = withContext(Dispatchers.IO) {
         require(outputSampleRate in setOf(44100, 48000, 96000)) { "Sample rate output tidak didukung." }
-        require(files.size == 4 && files.all { it.exists() && it.length() >= 4L }) { "Empat stem belum tersedia." }
+        require(files.size == 4 && files.all { it.exists() && it.length() >= 4L && it.length() % 4L == 0L }) {
+            "Empat stem harus berupa PCM stereo 16-bit lengkap."
+        }
         val originalFrames = files.minOf { it.length() / 4L }
         require(originalFrames > 0L) { "Stem kosong." }
         val speed = (targetBpm.coerceIn(70f, 180f) / sourceBpm.coerceIn(70f, 180f)).toDouble().coerceIn(0.5, 2.0)
