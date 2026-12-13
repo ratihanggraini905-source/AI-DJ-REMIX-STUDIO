@@ -129,7 +129,7 @@ private fun RemixDashboard() {
                 isExporting = true
                 mixerStatus = "Mengekspor hasil gabungan 4 stem…"
                 try {
-                    StemMixExporter.export(context, files, target, mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled, sourceBpm, bpm, beatEnabled, beatStyle, beatLevel / 100f, performanceMode, performanceAmount / 100f, filterMode, filterDepth / 100f, echoMode, echoDepth / 100f, eqLowDb, eqMidDb, eqHighDb, compressorAmount, limiterCeilingDb, outputGainDb)
+                    StemMixExporter.export(context, files, target, mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled, sourceBpm, bpm, beatEnabled, beatStyle, beatLevel / 100f, performanceMode, performanceAmount / 100f, filterMode, filterDepth / 100f, echoMode, echoDepth / 100f, eqLowDb, eqMidDb, eqHighDb, compressorAmount, limiterCeilingDb, outputGainDb, selectedGenre)
                     mixerStatus = "Mix WAV berhasil disimpan."
                 } catch (e: Exception) {
                     mixerStatus = "Ekspor mix gagal: ${e.message ?: "periksa ruang penyimpanan"}"
@@ -388,6 +388,7 @@ private fun RemixDashboard() {
                     Text("TERAPKAN PRESET GENRE")
                 }
                 Text("Preset mengatur beat sintetis, BPM target, level 4 stem, EQ, filter, efek, dan mastering. Ini bukan AI yang mengganti instrumen asli secara neural.", color = Muted, fontSize = 10.sp)
+                Text("ARRANGEMENT: " + DjArrangementTimeline.forGenre(selectedGenre).joinToString("  •  ") { it.name }, color = Gold, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("BPM", color = Color.White, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.weight(1f))
