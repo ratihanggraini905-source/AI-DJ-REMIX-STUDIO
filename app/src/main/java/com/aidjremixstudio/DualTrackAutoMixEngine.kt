@@ -44,11 +44,21 @@ object DualTrackAutoMixEngine {
         val target = targetBpm.coerceIn(70f, 180f)
         val aSpeed = (target / sourceBpmA.coerceIn(70f, 180f)).toDouble().coerceIn(0.5, 2.0)
         val bSpeed = (target / sourceBpmB.coerceIn(70f, 180f)).toDouble().coerceIn(0.5, 2.0)
+        val aRateTemp = File.createTempFile("dj_auto_a_rate_", ".pcm", context.cacheDir)
+        val bRateTemp = File.createTempFile("dj_auto_b_rate_", ".pcm", context.cacheDir)
         val aTemp = File.createTempFile("dj_auto_a_", ".pcm", context.cacheDir)
         val bTemp = File.createTempFile("dj_auto_b_", ".pcm", context.cacheDir)
         try {
-            PitchPreservingTimeStretch.process(trackA, aTemp, aSpeed, sampleRate)
-            PitchPreservingTimeStretch.process(trackB, bTemp, bSpeed, sampleRate)
+            // Imported dual-deck PCM is normalized to 44.1 kHz. Convert it before
+            // time-stretch so the WAV header and actual PCM sample rate always agree.
+            val rateA = if (sampleRate == 44100) trackA else aRateTemp.also {
+                AudioPcmDecoder.resamplePcm16StereoFile(trackA, it, 44100, sampleRate)
+            }
+            val rateB = if (sampleRate == 44100) trackB else bRateTemp.also {
+                AudioPcmDecoder.resamplePcm16StereoFile(trackB, it, 44100, sampleRate)
+            }
+            PitchPreservingTimeStretch.process(rateA, aTemp, aSpeed, sampleRate)
+            PitchPreservingTimeStretch.process(rateB, bTemp, bSpeed, sampleRate)
             val aFrames = aTemp.length() / BYTES_PER_FRAME
             val bFrames = bTemp.length() / BYTES_PER_FRAME
             require(aFrames > 0L && bFrames > 0L) { "Salah satu track kosong." }
@@ -97,6 +107,8 @@ object DualTrackAutoMixEngine {
         } finally {
             aTemp.delete()
             bTemp.delete()
+            aRateTemp.delete()
+            bRateTemp.delete()
         }
     }
 
