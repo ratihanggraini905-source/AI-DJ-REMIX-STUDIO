@@ -10,6 +10,8 @@ import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileInputStream
@@ -230,7 +232,7 @@ object StemSeparationProcessor {
                     start += stride
                     val percent = ((minOf(start, totalTargetFrames) * 100L) / totalTargetFrames).toInt()
                     onProgress(percent.coerceIn(0, 100))
-                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    currentCoroutineContext().ensureActive()
                 }
             } finally {
                 outputs.forEach { it.flush(); it.close() }
