@@ -20,7 +20,7 @@ class StemMixerPlayer {
     @Volatile private var targetTempo = 120f
     @Volatile private var beatEnabled = false
     @Volatile private var beatStyle = "Basic"
-    @Volatile private var beatLevel = 0.55f
+    @Volatile private var beatLevel = 0.55f\n    @Volatile private var performanceMode = "Off"\n    @Volatile private var performanceAmount = 0.75f
     private var track: AudioTrack? = null
     private var worker: Thread? = null
 
@@ -34,7 +34,7 @@ class StemMixerPlayer {
         this.targetTempo = targetBpm.coerceIn(70f, 180f)
     }
 
-    fun start(files: List<File>, volumeValues: List<Float>, muteValues: List<Boolean>, soloIndex: Int, masterVolume: Float = 0.90f, limiterEnabled: Boolean = true, sourceBpm: Float = 120f, targetBpm: Float = 120f, beatEnabled: Boolean = false, beatStyle: String = "Basic", beatLevel: Float = 0.55f, onFinished: () -> Unit) {
+    fun start(files: List<File>, volumeValues: List<Float>, muteValues: List<Boolean>, soloIndex: Int, masterVolume: Float = 0.90f, limiterEnabled: Boolean = true, sourceBpm: Float = 120f, targetBpm: Float = 120f, beatEnabled: Boolean = false, beatStyle: String = "Basic", beatLevel: Float = 0.55f, performanceMode: String = "Off", performanceAmount: Float = 0.75f, onFinished: () -> Unit) {
         require(files.size == 4 && files.all { it.exists() && it.length() >= 4L }) { "Empat file stem belum lengkap." }
         updateMix(volumeValues, muteValues, soloIndex, masterVolume, limiterEnabled, sourceBpm, targetBpm)
         updateBeat(beatEnabled, beatStyle, beatLevel)
@@ -133,7 +133,7 @@ class StemMixerPlayer {
         beatLevel = level.coerceIn(0f, 1f)
     }
 
-    fun stop() {
+    fun updatePerformance(mode: String, amount: Float) {\n        performanceMode = mode\n        performanceAmount = amount.coerceIn(0f, 1f)\n    }\n\n    fun stop() {
         stopped.set(true)
         try { track?.pause() } catch (_: Exception) {}
         try { track?.flush() } catch (_: Exception) {}
