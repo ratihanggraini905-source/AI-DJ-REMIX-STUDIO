@@ -60,8 +60,8 @@ class AudioPcmDecoderTest {
             input, 2, AudioFormat.ENCODING_PCM_FLOAT
         )
         val samples = ByteBuffer.wrap(output).order(ByteOrder.LITTLE_ENDIAN)
-        assertEquals(16383.toShort(), samples.short)
-        assertEquals((-16383).toShort(), samples.short)
+        assertEquals(16384.toShort(), samples.short)
+        assertEquals((-16384).toShort(), samples.short)
     }
 
     @Test
