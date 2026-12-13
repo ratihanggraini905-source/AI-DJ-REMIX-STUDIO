@@ -25,6 +25,8 @@ class StemMixerPlayer {
     @Volatile private var performanceAmount = 0.75f
     @Volatile private var filterMode = "Off"
     @Volatile private var filterDepth = 0.65f
+    @Volatile private var echoMode = "Off"
+    @Volatile private var echoDepth = 0.35f
     private var track: AudioTrack? = null
     private var worker: Thread? = null
 
@@ -38,12 +40,13 @@ class StemMixerPlayer {
         this.targetTempo = targetBpm.coerceIn(70f, 180f)
     }
 
-    fun start(files: List<File>, volumeValues: List<Float>, muteValues: List<Boolean>, soloIndex: Int, masterVolume: Float = 0.90f, limiterEnabled: Boolean = true, sourceBpm: Float = 120f, targetBpm: Float = 120f, beatEnabled: Boolean = false, beatStyle: String = "Basic", beatLevel: Float = 0.55f, performanceMode: String = "Off", performanceAmount: Float = 0.75f, filterMode: String = "Off", filterDepth: Float = 0.65f, onFinished: () -> Unit) {
+    fun start(files: List<File>, volumeValues: List<Float>, muteValues: List<Boolean>, soloIndex: Int, masterVolume: Float = 0.90f, limiterEnabled: Boolean = true, sourceBpm: Float = 120f, targetBpm: Float = 120f, beatEnabled: Boolean = false, beatStyle: String = "Basic", beatLevel: Float = 0.55f, performanceMode: String = "Off", performanceAmount: Float = 0.75f, filterMode: String = "Off", filterDepth: Float = 0.65f, echoMode: String = "Off", echoDepth: Float = 0.35f, onFinished: () -> Unit) {
         require(files.size == 4 && files.all { it.exists() && it.length() >= 4L }) { "Empat file stem belum lengkap." }
         updateMix(volumeValues, muteValues, soloIndex, masterVolume, limiterEnabled, sourceBpm, targetBpm)
         updateBeat(beatEnabled, beatStyle, beatLevel)
         updatePerformance(performanceMode, performanceAmount)
         updateFilter(filterMode, filterDepth)
+        updateEcho(echoMode, echoDepth)
         stopped.set(false)
         val minBuffer = AudioTrack.getMinBufferSize(
             44100,
@@ -70,6 +73,8 @@ class StemMixerPlayer {
                 var outputFrame = 0L
                 val filterLeft = DjFilterEngine()
                 val filterRight = DjFilterEngine()
+                val echoLeft = DjEchoEngine()
+                val echoRight = DjEchoEngine()
                 while (!stopped.get() && outputFrame < (sourceFrames / speedRatio).toLong()) {
                     val currentSpeed = speedRatio
                     val totalOutputFrames = (sourceFrames / currentSpeed).toLong()
@@ -112,6 +117,8 @@ class StemMixerPlayer {
                                 mixed = DjBeatEngine.applyPerformance(mixed, outputFrame + frame, 44100, targetTempo, performanceMode, performanceAmount)
                                 val filter = if (channel == 0) filterLeft else filterRight
                                 mixed = filter.process(mixed, outputFrame + frame, totalOutputFrames, 44100, targetTempo, filterMode, filterDepth)
+                                val echo = if (channel == 0) echoLeft else echoRight
+                                mixed = echo.process(mixed, 44100, targetTempo, echoMode, echoDepth)
                                 val mastered = mixed * masterNow
                                 val finalSample = if (limiterNow) mastered.coerceIn(-32700f, 32700f) else mastered.coerceIn(-32768f, 32767f)
                                 output[frame * 2 + channel] = finalSample.roundToInt().toShort()
@@ -152,6 +159,11 @@ class StemMixerPlayer {
     fun updateFilter(mode: String, depth: Float) {
         filterMode = mode
         filterDepth = depth.coerceIn(0f, 1f)
+    }
+
+    fun updateEcho(mode: String, depth: Float) {
+        echoMode = mode
+        echoDepth = depth.coerceIn(0f, 1f)
     }
 
     fun stop() {
