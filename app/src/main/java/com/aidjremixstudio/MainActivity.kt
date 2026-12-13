@@ -85,6 +85,9 @@ private fun RemixDashboard() {
     var mixerSolo by remember { mutableIntStateOf(-1) }
     var mixerMasterVolume by remember { mutableFloatStateOf(0.90f) }
     var mixerLimiterEnabled by remember { mutableStateOf(true) }
+    var beatEnabled by remember { mutableStateOf(false) }
+    var beatStyle by remember { mutableStateOf("Basic") }
+    var beatLevel by remember { mutableFloatStateOf(55f) }
     var mixerStatus by remember { mutableStateOf("Pisahkan lagu untuk membuka mixer 4 stem.") }
     var mixerPlayer by remember { mutableStateOf<StemMixerPlayer?>(null) }
     var modelStatus by remember { mutableStateOf(if (stemModelReady) "Model file found • verify runtime" else "AI stem model belum diunduh • 52 MB") }
@@ -111,7 +114,7 @@ private fun RemixDashboard() {
                 isExporting = true
                 mixerStatus = "Mengekspor hasil gabungan 4 stem…"
                 try {
-                    StemMixExporter.export(context, files, target, mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled, sourceBpm, bpm)
+                    StemMixExporter.export(context, files, target, mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled, sourceBpm, bpm, beatEnabled, beatStyle, beatLevel / 100f)
                     mixerStatus = "Mix WAV berhasil disimpan."
                 } catch (e: Exception) {
                     mixerStatus = "Ekspor mix gagal: ${e.message ?: "periksa ruang penyimpanan"}"
@@ -510,6 +513,42 @@ private fun RemixDashboard() {
                     colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold, inactiveTrackColor = Panel2)
                 )
                 Text("Tempo ratio ${(bpm / sourceBpm).let { String.format(Locale.US, "%.2f", it) }}× • mengubah kecepatan dan pitch bersama-sama. Masukkan BPM asli dengan benar agar ketukan selaras.", color = Muted, fontSize = 10.sp)
+                Text("DJ BEAT ENGINE", color = Gold, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Tambahkan beat sintetis", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Kick, snare, dan hi-hat mengikuti Target BPM.", color = Muted, fontSize = 10.sp)
+                    }
+                    Switch(
+                        checked = beatEnabled,
+                        onCheckedChange = { enabled ->
+                            beatEnabled = enabled
+                            mixerPlayer?.updateBeat(beatEnabled, beatStyle, beatLevel / 100f)
+                        },
+                        colors = SwitchDefaults.colors(checkedThumbColor = Ink, checkedTrackColor = Gold)
+                    )
+                }
+                Text("BEAT PATTERN", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                FlowGenreGrid(listOf("Basic", "Funkot", "Breakbeat", "House"), beatStyle) { style ->
+                    beatStyle = style
+                    mixerPlayer?.updateBeat(beatEnabled, beatStyle, beatLevel / 100f)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Beat level", color = Color.White, fontSize = 12.sp)
+                    Spacer(Modifier.weight(1f))
+                    Text("${beatLevel.toInt()}%", color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+                Slider(
+                    enabled = mixerFiles != null,
+                    value = beatLevel,
+                    onValueChange = { value ->
+                        beatLevel = value
+                        mixerPlayer?.updateBeat(beatEnabled, beatStyle, beatLevel / 100f)
+                    },
+                    valueRange = 0f..100f,
+                    colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold, inactiveTrackColor = Panel2)
+                )
+                Text("Beat dibuat secara sintetis di perangkat, bukan sampel lagu. Ini lapisan iringan dasar; belum mengganti aransemen asli menjadi genre penuh.", color = Muted, fontSize = 10.sp)
                 Text("MASTER OUTPUT", color = Gold, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Master volume", color = Color.White, fontSize = 12.sp)
@@ -554,7 +593,7 @@ private fun RemixDashboard() {
                                     val files = mixerFiles ?: error("Stem belum tersedia.")
                                     val engine = StemMixerPlayer()
                                     mixerPlayer = engine
-                                    engine.start(files, mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled, sourceBpm, bpm) {
+                                    engine.start(files, mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled, sourceBpm, bpm, beatEnabled, beatStyle, beatLevel / 100f) {
                                         Handler(Looper.getMainLooper()).post {
                                             mixerPlaying = false
                                             if (mixerStatus.startsWith("Memutar")) mixerStatus = "Preview selesai."
