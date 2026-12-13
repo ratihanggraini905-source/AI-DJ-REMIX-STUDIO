@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 private val Ink = Color(0xFF0B0D13)
@@ -65,6 +66,23 @@ private fun RemixDashboard() {
     var bpm by remember { mutableFloatStateOf(128f) }
     var intensity by remember { mutableFloatStateOf(65f) }
     var status by remember { mutableStateOf("Import a song to get started") }
+    var isExporting by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val exportPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/wav")) { target ->
+        val source = songUri
+        if (target != null && source != null) {
+            scope.launch {
+                isExporting = true
+                status = "Processing audio and exporting WAV…"
+                try {
+                    AudioRemixProcessor.exportWav(context, source, target, selectedGenre, intensity.toInt())
+                    status = "WAV export complete. Saved to the selected location."
+                } catch (e: Exception) {
+                    status = "Export failed: ${e.message ?: "unsupported audio"}"
+                } finally { isExporting = false }
+            }
+        }
+    }
     var equalizer by remember { mutableStateOf<Equalizer?>(null) }
     var bassBoost by remember { mutableStateOf<BassBoost?>(null) }
     var virtualizer by remember { mutableStateOf<Virtualizer?>(null) }
@@ -264,17 +282,22 @@ private fun RemixDashboard() {
                     Slider(value = intensity, onValueChange = { intensity = it }, valueRange = 0f..100f, colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold))
                     Text("Live preview effects: device EQ, bass boost and stereo virtualizer. Export processing and vocal separation are not included yet.", color = Muted, fontSize = 11.sp)
                 } else {
-                    Text("The conversion engine is a separate milestone; this screen currently prepares your source and remix settings.", color = Muted, fontSize = 11.sp)
+                    Text("Auto AI arrangement is not implemented yet. Manual mode can render a tonal EQ/bass treatment to WAV; this does not separate vocals or create new instruments.", color = Muted, fontSize = 11.sp)
                 }
                 Button(
-                    onClick = { status = if (songUri == null) "Import a song before starting a remix" else if (selectedMode == "MANUAL REMIX") "Live preview effects applied. Play the track to hear the changes; export is not available yet." else "Auto genre conversion is not available yet. Manual live-preview effects are ready." },
+                    onClick = {
+                        if (songUri == null) status = "Import a song before starting a remix"
+                        else if (isExporting) status = "Export is already running"
+                        else if (selectedMode == "MANUAL REMIX") exportPicker.launch("AI-DJ-${selectedGenre.replace(" ", "-")}.wav")
+                        else status = "Auto AI genre conversion is not ready. Switch to Manual Remix to export current audio processing."
+                    },
                     modifier = Modifier.fillMaxWidth().height(52.dp),
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
                 ) {
-                    Icon(Icons.Default.AutoAwesome, contentDescription = null)
+                    Icon(if (selectedMode == "AUTO REMIX") Icons.Default.AutoAwesome else Icons.Default.SaveAlt, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text(if (selectedMode == "AUTO REMIX") "PREPARE AUTO REMIX" else "APPLY MANUAL SETTINGS", fontWeight = FontWeight.ExtraBold)
+                    Text(if (isExporting) "EXPORTING…" else if (selectedMode == "AUTO REMIX") "AUTO REMIX NOT READY" else "PROCESS & EXPORT WAV", fontWeight = FontWeight.ExtraBold)
                 }
             }
         }
