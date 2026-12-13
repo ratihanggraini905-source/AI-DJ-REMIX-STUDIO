@@ -92,6 +92,8 @@ private fun RemixDashboard() {
     var performanceAmount by remember { mutableFloatStateOf(75f) }
     var filterMode by remember { mutableStateOf("Off") }
     var filterDepth by remember { mutableFloatStateOf(65f) }
+    var echoMode by remember { mutableStateOf("Off") }
+    var echoDepth by remember { mutableFloatStateOf(35f) }
     var mixerStatus by remember { mutableStateOf("Pisahkan lagu untuk membuka mixer 4 stem.") }
     var mixerPlayer by remember { mutableStateOf<StemMixerPlayer?>(null) }
     var modelStatus by remember { mutableStateOf(if (stemModelReady) "Model file found • verify runtime" else "AI stem model belum diunduh • 52 MB") }
@@ -118,7 +120,7 @@ private fun RemixDashboard() {
                 isExporting = true
                 mixerStatus = "Mengekspor hasil gabungan 4 stem…"
                 try {
-                    StemMixExporter.export(context, files, target, mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled, sourceBpm, bpm, beatEnabled, beatStyle, beatLevel / 100f, performanceMode, performanceAmount / 100f, filterMode, filterDepth / 100f)
+                    StemMixExporter.export(context, files, target, mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled, sourceBpm, bpm, beatEnabled, beatStyle, beatLevel / 100f, performanceMode, performanceAmount / 100f, filterMode, filterDepth / 100f, echoMode, echoDepth / 100f)
                     mixerStatus = "Mix WAV berhasil disimpan."
                 } catch (e: Exception) {
                     mixerStatus = "Ekspor mix gagal: ${e.message ?: "periksa ruang penyimpanan"}"
@@ -597,6 +599,28 @@ private fun RemixDashboard() {
                     colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold, inactiveTrackColor = Panel2)
                 )
                 Text("Low-pass mengurangi frekuensi tinggi; High-pass menipiskan bass; Filter Sweep mengubah cutoff secara ritmis. Fade In / Fade Out membentuk transisi pada awal / akhir lagu.", color = Muted, fontSize = 10.sp)
+                Text("DJ ECHO, DELAY & REVERB", color = Gold, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                Text("Echo mengikuti BPM; Reverb memberi karakter ruang pada suara.", color = Muted, fontSize = 10.sp)
+                FlowGenreGrid(listOf("Off", "Echo 1/4", "Echo 1/2", "Echo 1/1", "Reverb Room", "Reverb Hall"), echoMode) { mode ->
+                    echoMode = mode
+                    mixerPlayer?.updateEcho(echoMode, echoDepth / 100f)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Echo / Reverb depth", color = Color.White, fontSize = 12.sp)
+                    Spacer(Modifier.weight(1f))
+                    Text("${echoDepth.toInt()}%", color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+                Slider(
+                    enabled = mixerFiles != null && echoMode != "Off",
+                    value = echoDepth,
+                    onValueChange = { value ->
+                        echoDepth = value
+                        mixerPlayer?.updateEcho(echoMode, echoDepth / 100f)
+                    },
+                    valueRange = 0f..100f,
+                    colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold, inactiveTrackColor = Panel2)
+                )
+                Text("Echo 1/4 = 1 ketukan, 1/2 = 2 ketukan, 1/1 = 4 ketukan. Reverb Room dan Hall memakai gema pendek berulang untuk simulasi ruang.", color = Muted, fontSize = 10.sp)
                 Text("MASTER OUTPUT", color = Gold, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Master volume", color = Color.White, fontSize = 12.sp)
