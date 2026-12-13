@@ -21,7 +21,6 @@ import kotlin.math.sin
  * an equal-power crossfade over the final N bars of track A.
  */
 object DualTrackAutoMixEngine {
-    private const val SAMPLE_RATE = 44100
     private const val BYTES_PER_FRAME = 4L
 
     suspend fun export(
@@ -32,8 +31,10 @@ object DualTrackAutoMixEngine {
         sourceBpmA: Float,
         sourceBpmB: Float,
         targetBpm: Float,
-        transitionBars: Int = 4
+        transitionBars: Int = 4,
+        sampleRate: Int = 44100
     ) = withContext(Dispatchers.IO) {
+        require(sampleRate in setOf(44100, 48000, 96000)) { "Sample rate output tidak didukung." }
         require(trackA.exists() && trackA.length() >= BYTES_PER_FRAME) { "PCM lagu A tidak valid." }
         require(trackB.exists() && trackB.length() >= BYTES_PER_FRAME) { "PCM lagu B tidak valid." }
         val target = targetBpm.coerceIn(70f, 180f)
@@ -42,12 +43,12 @@ object DualTrackAutoMixEngine {
         val aTemp = File.createTempFile("dj_auto_a_", ".pcm", context.cacheDir)
         val bTemp = File.createTempFile("dj_auto_b_", ".pcm", context.cacheDir)
         try {
-            PitchPreservingTimeStretch.process(trackA, aTemp, aSpeed, SAMPLE_RATE)
-            PitchPreservingTimeStretch.process(trackB, bTemp, bSpeed, SAMPLE_RATE)
+            PitchPreservingTimeStretch.process(trackA, aTemp, aSpeed, sampleRate)
+            PitchPreservingTimeStretch.process(trackB, bTemp, bSpeed, sampleRate)
             val aFrames = aTemp.length() / BYTES_PER_FRAME
             val bFrames = bTemp.length() / BYTES_PER_FRAME
             require(aFrames > 0L && bFrames > 0L) { "Salah satu track kosong." }
-            val beatFrames = (SAMPLE_RATE * 60.0 / target).toLong().coerceAtLeast(1L)
+            val beatFrames = (sampleRate * 60.0 / target).toLong().coerceAtLeast(1L)
             val requestedTransition = beatFrames * 4L * transitionBars.coerceIn(1, 16)
             val transitionFrames = min(requestedTransition, min(aFrames, bFrames) / 2L).coerceAtLeast(1L)
             val totalFrames = aFrames + bFrames - transitionFrames
@@ -55,7 +56,7 @@ object DualTrackAutoMixEngine {
             val output = context.contentResolver.openOutputStream(destination, "w")
                 ?: error("Tidak dapat membuka lokasi ekspor.")
             BufferedOutputStream(output).use { out ->
-                writeHeader(out, totalFrames)
+                writeHeader(out, totalFrames, sampleRate)
                 RandomAccessFile(aTemp, "r").use { a ->
                     RandomAccessFile(bTemp, "r").use { b ->
                         val blockFrames = 8192
@@ -115,7 +116,7 @@ object DualTrackAutoMixEngine {
         return result
     }
 
-    private fun writeHeader(out: java.io.OutputStream, frames: Long) {
+    private fun writeHeader(out: java.io.OutputStream, frames: Long, sampleRate: Int) {
         val dataBytes = frames * BYTES_PER_FRAME
         out.write("RIFF".toByteArray(Charsets.US_ASCII))
         out.write(le32(36L + dataBytes))
@@ -123,8 +124,8 @@ object DualTrackAutoMixEngine {
         out.write(le32(16))
         out.write(le16(1))
         out.write(le16(2))
-        out.write(le32(SAMPLE_RATE.toLong()))
-        out.write(le32(SAMPLE_RATE * 4L))
+        out.write(le32(sampleRate.toLong()))
+        out.write(le32(sampleRate * 4L))
         out.write(le16(4))
         out.write(le16(16))
         out.write("data".toByteArray(Charsets.US_ASCII))
