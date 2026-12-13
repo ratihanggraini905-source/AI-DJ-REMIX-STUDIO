@@ -186,8 +186,9 @@ object AudioPcmDecoder {
                     for (i in 0 until count) {
                         val position = (outFrame + i).toDouble() * sourceRate / targetRate - firstSource
                         val index = position.toInt().coerceIn(0, sourceCount - 1)
-                        val next = (index + 1).coerceAtMost(sourceCount - 1)
-                        val fraction = (position - index).toFloat()
+                        val globalIndex = firstSource + index
+                        val next = if (globalIndex >= sourceFrames - 1L) index else (index + 1).coerceAtMost(sourceCount - 1)
+                        val fraction = if (globalIndex >= sourceFrames - 1L) 0f else (position - index).toFloat()
                         for (channel in 0..1) {
                             val a = pcm[index * 2 + channel].toFloat()
                             val b = pcm[next * 2 + channel].toFloat()
