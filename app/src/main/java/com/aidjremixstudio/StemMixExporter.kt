@@ -25,7 +25,9 @@ object StemMixExporter {
         targetBpm: Float = 120f,
         beatEnabled: Boolean = false,
         beatStyle: String = "Basic",
-        beatLevel: Float = 0.55f
+        beatLevel: Float = 0.55f,
+        performanceMode: String = "Off",
+        performanceAmount: Float = 0.75f
     ) = withContext(Dispatchers.IO) {
         require(files.size == 4 && files.all { it.exists() && it.length() >= 4L }) { "Empat stem belum tersedia." }
         val sourceFrames = files.minOf { it.length() / 4L }
