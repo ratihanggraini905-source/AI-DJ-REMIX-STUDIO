@@ -20,7 +20,7 @@ Native Android project built from scratch with Kotlin and Jetpack Compose.
 
 ## Important limitations
 - Auto Remix genre arrangement is not implemented yet.
-- BPM selection is not yet applied to rendered audio.
+- BPM is applied to the four-stem mix by linear speed-resampling. This changes duration and pitch together; pitch-preserving time-stretch and automatic BPM detection are not yet implemented. The master limiter is a simple digital peak ceiling, not a full loudness-normalized mastering chain.
 - The four-stem mixer becomes available after a successful full-track separation and ZIP export. Master volume, peak limiter, and selected source-to-target BPM ratio are applied to live playback and the exported mix. Its preview uses the locally cached PCM stems.
 - Stem separation has an end-to-end synthetic-audio runtime check. Output ordering is aligned with the official SCNet source list (drums, bass, other, vocals); separation quality, long-track behavior, device speed, and memory use still require testing with real songs on Android hardware.
 - The current Manual Remix export is a basic tonal/bass treatment, not a new arrangement with generated instruments.
