@@ -53,4 +53,33 @@ object DjBeatEngine {
         x = x xor (x ushr 31)
         return ((x ushr 40).toInt() / 8388608.0) - 1.0
     }
+
+    /** Performance layer: rhythmic gating for beat-repeat/stutter/roll effects. */
+    fun applyPerformance(sample: Float, frame: Long, sampleRate: Int, bpm: Float, mode: String, amount: Float): Float {
+        if (mode == "Off" || amount <= 0f || sampleRate <= 0) return sample
+        val safeBpm = bpm.coerceIn(70f, 180f).toDouble()
+        val beat = frame.toDouble() * safeBpm / (60.0 * sampleRate)
+        val beatInBar = beat % 4.0
+        val phase: Double
+        val pulseCount: Int
+        when (mode) {
+            "Beat Repeat" -> {
+                if (beatInBar < 3.0) return sample
+                phase = (beatInBar - 3.0) % 0.25
+                pulseCount = 4
+            }
+            "Stutter" -> {
+                phase = beat % 0.25
+                pulseCount = 4
+            }
+            "Beat Roll" -> {
+                if (beatInBar < 3.0) return sample
+                phase = (beatInBar - 3.0) % 0.125
+                pulseCount = 8
+            }
+            else -> return sample
+        }
+        val gate = if (phase < 0.18 / pulseCount) 1f else (1f - amount.coerceIn(0f, 1f) * 0.92f)
+        return sample * gate
+    }
 }
