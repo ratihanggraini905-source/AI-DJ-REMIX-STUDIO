@@ -20,7 +20,9 @@ class StemMixerPlayer {
     @Volatile private var targetTempo = 120f
     @Volatile private var beatEnabled = false
     @Volatile private var beatStyle = "Basic"
-    @Volatile private var beatLevel = 0.55f\n    @Volatile private var performanceMode = "Off"\n    @Volatile private var performanceAmount = 0.75f
+    @Volatile private var beatLevel = 0.55f
+    @Volatile private var performanceMode = "Off"
+    @Volatile private var performanceAmount = 0.75f
     private var track: AudioTrack? = null
     private var worker: Thread? = null
 
@@ -133,7 +135,12 @@ class StemMixerPlayer {
         beatLevel = level.coerceIn(0f, 1f)
     }
 
-    fun updatePerformance(mode: String, amount: Float) {\n        performanceMode = mode\n        performanceAmount = amount.coerceIn(0f, 1f)\n    }\n\n    fun stop() {
+    fun updatePerformance(mode: String, amount: Float) {
+        performanceMode = mode
+        performanceAmount = amount.coerceIn(0f, 1f)
+    }
+
+    fun stop() {
         stopped.set(true)
         try { track?.pause() } catch (_: Exception) {}
         try { track?.flush() } catch (_: Exception) {}
