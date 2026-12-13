@@ -21,11 +21,14 @@ object PitchPreservingTimeStretch {
     private const val CHANNELS = 2
 
     fun process(input: File, output: File, speed: Double, sampleRate: Int = 44100) {
-        require(input.exists() && input.length() >= 4L) { "Input PCM tidak valid." }
+        require(input.exists() && input.length() >= 4L && input.length() % (CHANNELS * 2L) == 0L) {
+            "Input harus berupa PCM stereo 16-bit lengkap."
+        }
         require(speed in 0.5..2.0) { "Rasio time-stretch di luar batas aman (0,5–2,0)." }
         require(sampleRate > 0)
         val inputFrames = input.length() / (CHANNELS * 2L)
         val outputFrames = ceil(inputFrames / speed).toLong().coerceAtLeast(1L)
+        require(outputFrames <= Long.MAX_VALUE / (CHANNELS * 2L)) { "Hasil time-stretch terlalu panjang." }
         val analysisHop = max(1, (OVERLAP * speed).toInt())
         RandomAccessFile(input, "r").use { src ->
             RandomAccessFile(output, "rw").use { dst ->
