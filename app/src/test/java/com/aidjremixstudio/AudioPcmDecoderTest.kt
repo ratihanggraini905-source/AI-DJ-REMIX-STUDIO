@@ -1,0 +1,61 @@
+package com.aidjremixstudio
+
+import android.media.AudioFormat
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AudioPcmDecoderTest {
+    @Test
+    fun monoPcm16IsDuplicatedToStereo() {
+        val mono = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN)
+            .putShort(12000).putShort((-12000).toShort()).array()
+
+        val stereo = AudioPcmDecoder.convertToStereoPcm16(
+            mono, 1, AudioFormat.ENCODING_PCM_16BIT
+        )
+        val samples = ByteBuffer.wrap(stereo).order(ByteOrder.LITTLE_ENDIAN)
+
+        assertEquals(8, stereo.size)
+        assertEquals(12000.toShort(), samples.short)
+        assertEquals(12000.toShort(), samples.short)
+        assertEquals((-12000).toShort(), samples.short)
+        assertEquals((-12000).toShort(), samples.short)
+    }
+
+    @Test
+    fun stereoPcm16PreservesLeftAndRightChannels() {
+        val input = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN)
+            .putShort(1000).putShort((-2000).toShort()).array()
+
+        val output = AudioPcmDecoder.convertToStereoPcm16(
+            input, 2, AudioFormat.ENCODING_PCM_16BIT
+        )
+        val samples = ByteBuffer.wrap(output).order(ByteOrder.LITTLE_ENDIAN)
+
+        assertEquals(1000.toShort(), samples.short)
+        assertEquals((-2000).toShort(), samples.short)
+    }
+
+    @Test
+    fun resamplerWritesExpectedFrameCountFor48Khz() {
+        val source = File.createTempFile("dj_pcm_test_", ".pcm")
+        val target = File.createTempFile("dj_pcm_out_", ".pcm")
+        try {
+            val data = ByteBuffer.allocate(441 * 4).order(ByteOrder.LITTLE_ENDIAN)
+            repeat(441) { data.putShort(1000).putShort((-1000).toShort()) }
+            source.writeBytes(data.array())
+
+            AudioPcmDecoder.resamplePcm16StereoFile(source, target, 44100, 48000)
+
+            assertEquals(480L * 4L, target.length())
+            assertTrue(target.length() > 0L)
+        } finally {
+            source.delete()
+            target.delete()
+        }
+    }
+}
