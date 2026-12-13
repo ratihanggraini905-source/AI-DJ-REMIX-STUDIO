@@ -38,7 +38,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
-import java.util.Locale\nimport java.io.File\nimport kotlinx.coroutines.withContext
+import java.util.Locale
+import java.io.File
+import kotlinx.coroutines.withContext
 
 private val Ink = Color(0xFF0B0D13)
 private val Panel = Color(0xFF171B26)
