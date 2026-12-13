@@ -148,7 +148,8 @@ class StemMixerPlayer {
                                 mixed = eq.process(mixed, 44100, eqLowDb, eqMidDb, eqHighDb)
                                 val mastering = if (channel == 0) masteringLeft else masteringRight
                                 val mastered = mastering.process(mixed * masterNow, 44100, this@StemMixerPlayer.compressorAmount, limiterNow, limiterCeilingDb, outputGainDb)
-                                val finalSample = mastered
+                                val transitionGain = DjAutoTransitionEngine.gainAt(outputFrame + frame, totalOutputFrames, 44100, targetTempo, "DJ Remix")
+                                val finalSample = mastered * transitionGain
                                 output[frame * 2 + channel] = finalSample.roundToInt().toShort()
                             }
                         }
