@@ -104,6 +104,27 @@ class AudioPcmDecoderTest {
     }
 
     @Test
+    fun timeStretchProducesExpectedDurationForFasterTempo() {
+        val source = File.createTempFile("dj_wsola_source_", ".pcm")
+        val target = File.createTempFile("dj_wsola_target_", ".pcm")
+        try {
+            val data = ByteBuffer.allocate(4410 * 4).order(ByteOrder.LITTLE_ENDIAN)
+            repeat(4410) { frame ->
+                val sample = (12000.0 * kotlin.math.sin(2.0 * Math.PI * frame / 100.0)).toInt().toShort()
+                data.putShort(sample).putShort(sample)
+            }
+            source.writeBytes(data.array())
+
+            PitchPreservingTimeStretch.process(source, target, 1.25, 44100)
+
+            assertEquals(3528L * 4L, target.length())
+        } finally {
+            source.delete()
+            target.delete()
+        }
+    }
+
+    @Test
     fun resamplerWritesExpectedFrameCountFor48Khz() {
         val source = File.createTempFile("dj_pcm_test_", ".pcm")
         val target = File.createTempFile("dj_pcm_out_", ".pcm")
