@@ -452,10 +452,12 @@ private fun RemixDashboard() {
                                 val second = trackBUri
                                 if (first != null && second != null) scope.launch {
                                     liveDjStatus = "Menyiapkan dua deck audio…"
+                                    var candidate: LiveDualTrackPlayer? = null
                                     try {
                                         val engine = withContext(Dispatchers.IO) {
                                             LiveDualTrackPlayer(context, first, second).also { it.prepare() }
                                         }
+                                        candidate = engine
                                         try { if (player.isPlaying) player.pause() } catch (_: Exception) {}
                                         isPlaying = false
                                         engine.applyCrossfade(liveDjCrossfade)
@@ -463,6 +465,8 @@ private fun RemixDashboard() {
                                         liveDjPlayer = engine
                                         liveDjStatus = "Live mix berjalan • crossfader aktif."
                                     } catch (e: Exception) {
+                                        try { candidate?.release() } catch (_: Exception) {}
+                                        liveDjPlayer = null
                                         liveDjStatus = "Live mix gagal: ${e.message ?: "format audio tidak didukung"}"
                                     }
                                 }
