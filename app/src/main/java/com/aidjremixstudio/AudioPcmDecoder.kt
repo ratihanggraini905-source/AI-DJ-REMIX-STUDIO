@@ -14,7 +14,8 @@ import kotlin.math.min
 
 /** Decodes a URI to interleaved stereo PCM16 at 44.1 kHz for offline DJ processing. */
 object AudioPcmDecoder {
-    fun decodeTo44100Stereo(context: Context, uri: Uri, destination: File) {
+    fun decodeToStereoPcm16(context: Context, uri: Uri, destination: File, targetSampleRate: Int = 44100) {
+        require(targetSampleRate in setOf(44100, 48000, 96000)) { "Sample rate output tidak didukung." }
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
         val nativePcm = File.createTempFile("dj_native_", ".pcm", context.cacheDir)
@@ -90,10 +91,10 @@ object AudioPcmDecoder {
             }
             val nativeFrames = nativePcm.length() / 4L
             require(nativeFrames > 0L && sampleRate > 0) { "Audio kosong atau format tidak didukung." }
-            if (sampleRate == 44100) {
+            if (sampleRate == targetSampleRate) {
                 nativePcm.copyTo(destination, overwrite = true)
             } else {
-                resample(nativePcm, destination, sampleRate, 44100)
+                resample(nativePcm, destination, sampleRate, targetSampleRate)
             }
         } finally {
             try { codec?.stop() } catch (_: Exception) {}
