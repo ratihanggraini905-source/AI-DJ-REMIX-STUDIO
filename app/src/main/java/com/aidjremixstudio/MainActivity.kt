@@ -137,8 +137,10 @@ private fun RemixDashboard() {
                 val pcmB = File.createTempFile("dj_track_b_", ".pcm", context.cacheDir)
                 try {
                     withContext(Dispatchers.IO) {
-                        AudioPcmDecoder.decodeToStereoPcm16(context, first, pcmA, outputSampleRate)
-                        AudioPcmDecoder.decodeToStereoPcm16(context, second, pcmB, outputSampleRate)
+                        // DualTrackAutoMixEngine expects normalized 44.1 kHz source PCM;
+                        // it performs the selected-rate conversion exactly once before WSOLA.
+                        AudioPcmDecoder.decodeToStereoPcm16(context, first, pcmA, 44100)
+                        AudioPcmDecoder.decodeToStereoPcm16(context, second, pcmB, 44100)
                     }
                     dualMixStatus = "Membuat crossfade sesuai ketukan…"
                     DualTrackAutoMixEngine.export(context, pcmA, pcmB, target, sourceBpm, trackBBpm, bpm, transitionBars, outputSampleRate)
