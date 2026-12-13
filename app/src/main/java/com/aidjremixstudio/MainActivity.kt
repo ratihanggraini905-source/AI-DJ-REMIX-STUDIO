@@ -70,6 +70,9 @@ private fun RemixDashboard() {
     var trackBBpm by remember { mutableFloatStateOf(120f) }
     var transitionBars by remember { mutableIntStateOf(4) }
     var dualMixStatus by remember { mutableStateOf("Impor dua lagu untuk membuat Auto DJ Mix.") }
+    var liveDjPlayer by remember { mutableStateOf<LiveDualTrackPlayer?>(null) }
+    var liveDjCrossfade by remember { mutableFloatStateOf(0f) }
+    var liveDjStatus by remember { mutableStateOf("Live deck siap setelah Track A dan B diimpor.") }
     var isPlaying by remember { mutableStateOf(false) }
     var duration by remember { mutableIntStateOf(0) }
     var position by remember { mutableIntStateOf(0) }
@@ -265,6 +268,7 @@ private fun RemixDashboard() {
             try { virtualizer?.release() } catch (_: Exception) {}
             try { player.release() } catch (_: Exception) {}
             try { mixerPlayer?.stop() } catch (_: Exception) {}
+            try { liveDjPlayer?.release() } catch (_: Exception) {}
         }
     }
 
@@ -414,6 +418,75 @@ private fun RemixDashboard() {
                     Text(if (isExporting) "PROCESSING…" else "CREATE AUTO DJ MIX")
                 }
                 Text(dualMixStatus, color = Muted, fontSize = 10.sp)
+                Divider(color = Panel2)
+                Text("LIVE TWO-DECK MIX", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        enabled = songUri != null && trackBUri != null && !isExporting,
+                        onClick = {
+                            val current = liveDjPlayer
+                            if (current != null) {
+                                try {
+                                    if (current.isPlaying) {
+                                        current.pause()
+                                        liveDjStatus = "Live mix dijeda."
+                                    } else {
+                                        current.play()
+                                        liveDjStatus = "Live mix berjalan • kedua deck aktif."
+                                    }
+                                } catch (e: Exception) { liveDjStatus = "Live mix gagal: ${e.message ?: "audio tidak siap"}" }
+                            } else {
+                                val first = songUri
+                                val second = trackBUri
+                                if (first != null && second != null) scope.launch {
+                                    liveDjStatus = "Menyiapkan dua deck audio…"
+                                    try {
+                                        val engine = withContext(Dispatchers.IO) {
+                                            LiveDualTrackPlayer(context, first, second).also { it.prepare() }
+                                        }
+                                        engine.applyCrossfade(liveDjCrossfade)
+                                        engine.play()
+                                        liveDjPlayer = engine
+                                        liveDjStatus = "Live mix berjalan • crossfader aktif."
+                                    } catch (e: Exception) {
+                                        liveDjStatus = "Live mix gagal: ${e.message ?: "format audio tidak didukung"}"
+                                    }
+                                }
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
+                    ) {
+                        Icon(if (liveDjPlayer?.isPlaying == true) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (liveDjPlayer?.isPlaying == true) "PAUSE LIVE" else "PLAY LIVE MIX")
+                    }
+                    OutlinedButton(
+                        enabled = liveDjPlayer != null,
+                        onClick = {
+                            liveDjPlayer?.stop()
+                            liveDjPlayer?.release()
+                            liveDjPlayer = null
+                            liveDjStatus = "Live mix dihentikan dan deck di-reset."
+                        }
+                    ) { Text("STOP", color = Gold) }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("LIVE CROSSFADER", color = Muted, fontSize = 10.sp)
+                    Spacer(Modifier.weight(1f))
+                    Text("A ${(100 - liveDjCrossfade * 100).toInt()}%  /  B ${(liveDjCrossfade * 100).toInt()}%", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+                Slider(
+                    value = liveDjCrossfade,
+                    onValueChange = { value ->
+                        liveDjCrossfade = value
+                        liveDjPlayer?.applyCrossfade(value)
+                    },
+                    valueRange = 0f..1f,
+                    colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold, inactiveTrackColor = Panel2)
+                )
+                Text(liveDjStatus, color = Muted, fontSize = 10.sp)
+                Text("Live crossfader memakai equal-power gain dan mengubah volume kedua deck secara langsung. Pengaturan ini adalah preview real-time; ekspor WAV tetap memakai Auto DJ Mix offline.", color = Muted, fontSize = 10.sp)
                 Text("Audio kedua lagu didekode ke PCM stereo 44,1 kHz; BPM diselaraskan dengan time-stretch penjaga pitch dan crossfade equal-power.", color = Muted, fontSize = 10.sp)
             }
         }
