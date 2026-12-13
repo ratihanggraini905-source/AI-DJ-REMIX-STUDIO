@@ -20,7 +20,7 @@ internal object ScNetSpectralProcessor {
     private const val BINS = 2049
     private const val FRAMES = 338
     private const val EPS = 1e-5f
-    private val WINDOW = DoubleArray(FFT_SIZE) { i -> 0.5 - 0.5 * cos(2.0 * PI * i / FFT_SIZE) }
+    // The official exporter calls torch.stft/istft without a window argument; PyTorch therefore uses a rectangular window. Do not substitute Hann here.
 
     data class Result(val stems: Array<Array<FloatArray>>, val padding: Int)
 
@@ -89,7 +89,7 @@ internal object ScNetSpectralProcessor {
                     }
                     fft(re, im, inverse = true)
                     DoubleArray(FFT_SIZE) { i ->
-                        re[i] / sqrt(FFT_SIZE.toDouble()) * WINDOW[i]
+                        re[i] / sqrt(FFT_SIZE.toDouble())
                     }
                 }
                 val paddedLength = SEGMENT_SAMPLES + padding
@@ -100,8 +100,7 @@ internal object ScNetSpectralProcessor {
                     val frame = frames[f]
                     for (i in 0 until FFT_SIZE) {
                         accum[start + i] += frame[i]
-                        val w = WINDOW[i]
-                        envelope[start + i] += w * w
+                        envelope[start + i] += 1.0
                     }
                 }
                 val centered = FloatArray(paddedLength)
@@ -145,7 +144,7 @@ internal object ScNetSpectralProcessor {
         for (frame in 0 until FRAMES) {
             val start = frame * HOP
             for (i in 0 until FFT_SIZE) {
-                re[i] = centered[start + i] * WINDOW[i]
+                re[i] = centered[start + i].toDouble()
                 im[i] = 0.0
             }
             fft(re, im, inverse = false)
