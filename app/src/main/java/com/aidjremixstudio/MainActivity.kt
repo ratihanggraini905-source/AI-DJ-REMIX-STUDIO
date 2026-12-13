@@ -68,6 +68,7 @@ private fun RemixDashboard() {
     var selectedMode by remember { mutableStateOf("AUTO REMIX") }
     var selectedGenre by remember { mutableStateOf("DJ Remix") }
     var bpm by remember { mutableFloatStateOf(128f) }
+    var sourceBpm by remember { mutableFloatStateOf(120f) }
     var intensity by remember { mutableFloatStateOf(65f) }
     var status by remember { mutableStateOf("Import a song to get started") }
     var isExporting by remember { mutableStateOf(false) }
@@ -110,7 +111,7 @@ private fun RemixDashboard() {
                 isExporting = true
                 mixerStatus = "Mengekspor hasil gabungan 4 stem…"
                 try {
-                    StemMixExporter.export(context, files, target, mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled)
+                    StemMixExporter.export(context, files, target, mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled, sourceBpm, bpm)
                     mixerStatus = "Mix WAV berhasil disimpan."
                 } catch (e: Exception) {
                     mixerStatus = "Ekspor mix gagal: ${e.message ?: "periksa ruang penyimpanan"}"
@@ -452,7 +453,7 @@ private fun RemixDashboard() {
                                 enabled = mixerFiles != null,
                                 onClick = {
                                     mixerSolo = if (mixerSolo == index) -1 else index
-                                    mixerPlayer?.updateMix(mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled)
+                                    mixerPlayer?.updateMix(mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled, sourceBpm, bpm)
                                 },
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                             ) { Text(if (mixerSolo == index) "SOLO ON" else "SOLO", color = if (mixerSolo == index) Gold else Muted, fontSize = 10.sp) }
@@ -460,7 +461,7 @@ private fun RemixDashboard() {
                                 enabled = mixerFiles != null,
                                 onClick = {
                                     mixerMutes = mixerMutes.toMutableList().also { it[index] = !it[index] }
-                                    mixerPlayer?.updateMix(mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled)
+                                    mixerPlayer?.updateMix(mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled, sourceBpm, bpm)
                                 },
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                             ) { Text(if (mixerMutes[index]) "MUTED" else "MUTE", color = if (mixerMutes[index]) Color(0xFFFF7777) else Muted, fontSize = 10.sp) }
@@ -470,13 +471,45 @@ private fun RemixDashboard() {
                             value = mixerVolumes[index],
                             onValueChange = { value ->
                                 mixerVolumes = mixerVolumes.toMutableList().also { it[index] = value }
-                                mixerPlayer?.updateMix(mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled)
+                                mixerPlayer?.updateMix(mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled, sourceBpm, bpm)
                             },
                             valueRange = 0f..1f,
                             colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold, inactiveTrackColor = Panel2)
                         )
                     }
                 }
+                Text("TEMPO / BPM MATCH", color = Gold, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Source BPM (lagu asli)", color = Color.White, fontSize = 12.sp)
+                    Spacer(Modifier.weight(1f))
+                    Text("${sourceBpm.toInt()} BPM", color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+                Slider(
+                    enabled = mixerFiles != null,
+                    value = sourceBpm,
+                    onValueChange = { value ->
+                        sourceBpm = value
+                        mixerPlayer?.updateMix(mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled, sourceBpm, bpm)
+                    },
+                    valueRange = 70f..180f,
+                    colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold, inactiveTrackColor = Panel2)
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Target BPM", color = Color.White, fontSize = 12.sp)
+                    Spacer(Modifier.weight(1f))
+                    Text("${bpm.toInt()} BPM", color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+                Slider(
+                    enabled = mixerFiles != null,
+                    value = bpm,
+                    onValueChange = { value ->
+                        bpm = value
+                        mixerPlayer?.updateMix(mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled, sourceBpm, bpm)
+                    },
+                    valueRange = 70f..180f,
+                    colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold, inactiveTrackColor = Panel2)
+                )
+                Text("Tempo ratio ${(bpm / sourceBpm).let { String.format(Locale.US, "%.2f", it) }}× • mengubah kecepatan dan pitch bersama-sama. Masukkan BPM asli dengan benar agar ketukan selaras.", color = Muted, fontSize = 10.sp)
                 Text("MASTER OUTPUT", color = Gold, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Master volume", color = Color.White, fontSize = 12.sp)
@@ -488,7 +521,7 @@ private fun RemixDashboard() {
                     value = mixerMasterVolume,
                     onValueChange = { value ->
                         mixerMasterVolume = value
-                        mixerPlayer?.updateMix(mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled)
+                        mixerPlayer?.updateMix(mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled, sourceBpm, bpm)
                     },
                     valueRange = 0f..1f,
                     colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold, inactiveTrackColor = Panel2)
@@ -502,7 +535,7 @@ private fun RemixDashboard() {
                         checked = mixerLimiterEnabled,
                         onCheckedChange = { enabled ->
                             mixerLimiterEnabled = enabled
-                            mixerPlayer?.updateMix(mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled)
+                            mixerPlayer?.updateMix(mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled, sourceBpm, bpm)
                         },
                         colors = SwitchDefaults.colors(checkedThumbColor = Ink, checkedTrackColor = Gold)
                     )
@@ -521,7 +554,7 @@ private fun RemixDashboard() {
                                     val files = mixerFiles ?: error("Stem belum tersedia.")
                                     val engine = StemMixerPlayer()
                                     mixerPlayer = engine
-                                    engine.start(files, mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled) {
+                                    engine.start(files, mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled, sourceBpm, bpm) {
                                         Handler(Looper.getMainLooper()).post {
                                             mixerPlaying = false
                                             if (mixerStatus.startsWith("Memutar")) mixerStatus = "Preview selesai."
@@ -550,7 +583,7 @@ private fun RemixDashboard() {
                             mixerSolo = -1
                             mixerMasterVolume = 0.90f
                             mixerLimiterEnabled = true
-                            mixerPlayer?.updateMix(mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled)
+                            mixerPlayer?.updateMix(mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled, sourceBpm, bpm)
                         },
                         modifier = Modifier.weight(1f)
                     ) { Text("RESET MIX", color = Gold) }
@@ -565,7 +598,7 @@ private fun RemixDashboard() {
                     Spacer(Modifier.width(8.dp))
                     Text(if (isExporting) "EXPORTING MIX…" else "EXPORT CURRENT MIX TO WAV")
                 }
-                Text("Preview mixer lokal 44.1 kHz stereo. Volume per stem, MUTE, SOLO, master volume, dan limiter berlaku saat playback serta ikut ke WAV ekspor.", color = Muted, fontSize = 10.sp)
+                Text("Preview dan ekspor mixer memakai tempo ratio yang dipilih. Algoritma speed-resample mengubah pitch bersama tempo; time-stretch menjaga pitch belum tersedia.", color = Muted, fontSize = 10.sp)
             }
         }
 
