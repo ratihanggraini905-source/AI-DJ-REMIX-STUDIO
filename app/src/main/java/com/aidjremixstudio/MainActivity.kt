@@ -90,6 +90,8 @@ private fun RemixDashboard() {
     var beatLevel by remember { mutableFloatStateOf(55f) }
     var performanceMode by remember { mutableStateOf("Off") }
     var performanceAmount by remember { mutableFloatStateOf(75f) }
+    var filterMode by remember { mutableStateOf("Off") }
+    var filterDepth by remember { mutableFloatStateOf(65f) }
     var mixerStatus by remember { mutableStateOf("Pisahkan lagu untuk membuka mixer 4 stem.") }
     var mixerPlayer by remember { mutableStateOf<StemMixerPlayer?>(null) }
     var modelStatus by remember { mutableStateOf(if (stemModelReady) "Model file found • verify runtime" else "AI stem model belum diunduh • 52 MB") }
@@ -116,7 +118,7 @@ private fun RemixDashboard() {
                 isExporting = true
                 mixerStatus = "Mengekspor hasil gabungan 4 stem…"
                 try {
-                    StemMixExporter.export(context, files, target, mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled, sourceBpm, bpm, beatEnabled, beatStyle, beatLevel / 100f, performanceMode, performanceAmount / 100f)
+                    StemMixExporter.export(context, files, target, mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled, sourceBpm, bpm, beatEnabled, beatStyle, beatLevel / 100f, performanceMode, performanceAmount / 100f, filterMode, filterDepth / 100f)
                     mixerStatus = "Mix WAV berhasil disimpan."
                 } catch (e: Exception) {
                     mixerStatus = "Ekspor mix gagal: ${e.message ?: "periksa ruang penyimpanan"}"
@@ -573,6 +575,28 @@ private fun RemixDashboard() {
                     colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold, inactiveTrackColor = Panel2)
                 )
                 Text("Beat Repeat mengulang pulsa pada ketukan terakhir setiap bar; Stutter memberi potongan ritmis sepanjang lagu; Beat Roll mempercepat pulsa pada akhir bar. Ini efek gating sederhana, bukan sampler loop audio penuh.", color = Muted, fontSize = 10.sp)
+                Text("DJ FILTER & TRANSITIONS", color = Gold, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                Text("Filter dan transisi diterapkan pada preview mixer serta WAV hasil ekspor.", color = Muted, fontSize = 10.sp)
+                FlowGenreGrid(listOf("Off", "Low-pass", "High-pass", "Filter Sweep", "Fade In", "Fade Out"), filterMode) { mode ->
+                    filterMode = mode
+                    mixerPlayer?.updateFilter(filterMode, filterDepth / 100f)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Filter / transition depth", color = Color.White, fontSize = 12.sp)
+                    Spacer(Modifier.weight(1f))
+                    Text("${filterDepth.toInt()}%", color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+                Slider(
+                    enabled = mixerFiles != null && filterMode != "Off",
+                    value = filterDepth,
+                    onValueChange = { value ->
+                        filterDepth = value
+                        mixerPlayer?.updateFilter(filterMode, filterDepth / 100f)
+                    },
+                    valueRange = 0f..100f,
+                    colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold, inactiveTrackColor = Panel2)
+                )
+                Text("Low-pass mengurangi frekuensi tinggi; High-pass menipiskan bass; Filter Sweep mengubah cutoff secara ritmis. Fade In / Fade Out membentuk transisi pada awal / akhir lagu.", color = Muted, fontSize = 10.sp)
                 Text("MASTER OUTPUT", color = Gold, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Master volume", color = Color.White, fontSize = 12.sp)
