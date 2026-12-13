@@ -396,7 +396,7 @@ private fun RemixDashboard() {
                     }
                 }
                 Text(
-                    "Memisahkan seluruh lagu menjadi vokal, drum, bass, dan instrumen. Audio multi-sample-rate dikonversi otomatis ke 44.1 kHz; pemrosesan memakai segmen 7,8 detik dengan crossfade 1 detik. Perlu ruang penyimpanan sementara yang cukup.",
+                    "Urutan file ZIP: drums, bass, other-instruments, vocals (mengikuti urutan keluaran model SCNet resmi). Audio multi-sample-rate dikonversi otomatis ke 44.1 kHz; pemrosesan memakai segmen 7,8 detik dengan crossfade 1 detik. Perlu ruang penyimpanan sementara yang cukup.",
                     color = Muted, fontSize = 10.sp
                 )
             }
