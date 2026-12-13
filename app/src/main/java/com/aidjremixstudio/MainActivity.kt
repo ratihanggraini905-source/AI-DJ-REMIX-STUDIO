@@ -1,6 +1,9 @@
 package com.aidjremixstudio
 
 import android.media.MediaPlayer
+import android.media.audiofx.Equalizer
+import android.media.audiofx.BassBoost
+import android.media.audiofx.Virtualizer
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -62,6 +65,9 @@ private fun RemixDashboard() {
     var bpm by remember { mutableFloatStateOf(128f) }
     var intensity by remember { mutableFloatStateOf(65f) }
     var status by remember { mutableStateOf("Import a song to get started") }
+    var equalizer by remember { mutableStateOf<Equalizer?>(null) }
+    var bassBoost by remember { mutableStateOf<BassBoost?>(null) }
+    var virtualizer by remember { mutableStateOf<Virtualizer?>(null) }
     val player = remember { MediaPlayer() }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -79,6 +85,16 @@ private fun RemixDashboard() {
                     afd.close()
                     player.setOnPreparedListener {
                         duration = it.duration
+                        try {
+                            equalizer?.release()
+                            bassBoost?.release()
+                            virtualizer?.release()
+                            equalizer = Equalizer(0, it.audioSessionId).apply { enabled = true }
+                            bassBoost = BassBoost(0, it.audioSessionId).apply { enabled = true }
+                            virtualizer = Virtualizer(0, it.audioSessionId).apply { enabled = true }
+                        } catch (_: Exception) {
+                            status = "Audio ready; device effects are not supported"
+                        }
                         position = 0
                         songUri = uri
                         isPlaying = false
@@ -101,7 +117,35 @@ private fun RemixDashboard() {
     }
 
     DisposableEffect(Unit) {
-        onDispose { try { player.release() } catch (_: Exception) {} }
+        onDispose {
+            try { equalizer?.release() } catch (_: Exception) {}
+            try { bassBoost?.release() } catch (_: Exception) {}
+            try { virtualizer?.release() } catch (_: Exception) {}
+            try { player.release() } catch (_: Exception) {}
+        }
+    }
+
+    LaunchedEffect(intensity, selectedGenre, equalizer, bassBoost, virtualizer) {
+        val amount = intensity.toInt().coerceIn(0, 100)
+        try {
+            bassBoost?.setStrength((amount * 10).toShort())
+            virtualizer?.setStrength((amount * 7).coerceIn(0, 1000).toShort())
+            equalizer?.let { eq ->
+                val range = eq.bandLevelRange
+                for (band in 0 until eq.numberOfBands) {
+                    val hz = eq.getCenterFreq(band.toShort()) / 1000
+                    val genreBoost = when (selectedGenre) {
+                        "Funkot", "Breakbeat", "DJ Remix", "EDM" -> if (hz < 180) 1.0f else if (hz > 7000) 0.35f else 0.1f
+                        "Slow Bass", "House", "Techno", "Trance" -> if (hz < 250) 1.0f else 0.15f
+                        "Dangdut Koplo" -> if (hz in 800..4000) 0.45f else if (hz < 180) 0.55f else 0.1f
+                        else -> if (hz in 250..5000) 0.15f else 0.0f
+                    }
+                    val db = (amount / 100f) * genreBoost * 600f
+                    val level = (db.toInt() * 10).coerceIn(range[0].toInt(), range[1].toInt()).toShort()
+                    eq.setBandLevel(band.toShort(), level)
+                }
+            }
+        } catch (_: Exception) {}
     }
 
     LaunchedEffect(isPlaying, songUri) {
@@ -218,12 +262,12 @@ private fun RemixDashboard() {
                         Text("${intensity.toInt()}%", color = Gold, fontWeight = FontWeight.Bold)
                     }
                     Slider(value = intensity, onValueChange = { intensity = it }, valueRange = 0f..100f, colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold))
-                    Text("Additional EQ, effects and stem controls will be connected to the audio engine in the next stage.", color = Muted, fontSize = 11.sp)
+                    Text("Live preview effects: device EQ, bass boost and stereo virtualizer. Export processing and vocal separation are not included yet.", color = Muted, fontSize = 11.sp)
                 } else {
                     Text("The conversion engine is a separate milestone; this screen currently prepares your source and remix settings.", color = Muted, fontSize = 11.sp)
                 }
                 Button(
-                    onClick = { status = if (songUri == null) "Import a song before starting a remix" else "Settings saved. Remix engine integration is the next milestone." },
+                    onClick = { status = if (songUri == null) "Import a song before starting a remix" else if (selectedMode == "MANUAL REMIX") "Live preview effects applied. Play the track to hear the changes; export is not available yet." else "Auto genre conversion is not available yet. Manual live-preview effects are ready." },
                     modifier = Modifier.fillMaxWidth().height(52.dp),
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
