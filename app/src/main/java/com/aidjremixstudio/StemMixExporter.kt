@@ -38,18 +38,26 @@ object StemMixExporter {
         compressorAmount: Float = 0f,
         limiterCeilingDb: Float = -1f,
         outputGainDb: Float = 0f,
-        arrangementGenre: String = "DJ Remix"
+        arrangementGenre: String = "DJ Remix",
+        outputSampleRate: Int = 44100
     ) = withContext(Dispatchers.IO) {
+        require(outputSampleRate in setOf(44100, 48000, 96000)) { "Sample rate output tidak didukung." }
         require(files.size == 4 && files.all { it.exists() && it.length() >= 4L }) { "Empat stem belum tersedia." }
         val originalFrames = files.minOf { it.length() / 4L }
         require(originalFrames > 0L) { "Stem kosong." }
         val speed = (targetBpm.coerceIn(70f, 180f) / sourceBpm.coerceIn(70f, 180f)).toDouble().coerceIn(0.5, 2.0)
         val temporaryStems = mutableListOf<File>()
         val mixFiles = try {
-            if (kotlin.math.abs(speed - 1.0) <= 0.005) files else files.mapIndexed { index, input ->
+            val normalized = if (outputSampleRate == 44100) files else files.mapIndexed { index, input ->
+                val converted = File.createTempFile("dj_export_rate_${index}_", ".pcm", context.cacheDir)
+                temporaryStems.add(converted)
+                AudioPcmDecoder.resamplePcm16StereoFile(input, converted, 44100, outputSampleRate)
+                converted
+            }
+            if (kotlin.math.abs(speed - 1.0) <= 0.005) normalized else normalized.mapIndexed { index, input ->
                 val stretched = File.createTempFile("dj_export_wsola_${index}_", ".pcm", context.cacheDir)
                 temporaryStems.add(stretched)
-                PitchPreservingTimeStretch.process(input, stretched, speed, 44100)
+                PitchPreservingTimeStretch.process(input, stretched, speed, outputSampleRate)
                 stretched
             }
         } catch (error: Throwable) {
@@ -62,7 +70,7 @@ object StemMixExporter {
         require(frames > 0L && frames * 4L <= 0xFFFFFFFFL - 36L) { "Durasi terlalu panjang untuk WAV standar." }
         val output = context.contentResolver.openOutputStream(destination, "w") ?: error("Tidak dapat membuka lokasi ekspor.")
         BufferedOutputStream(output).use { out ->
-            writeHeader(out, frames)
+            writeHeader(out, frames, outputSampleRate)
             val readers = mixFiles.map { RandomAccessFile(it, "r") }
             try {
                 val framesPerBlock = 4096
@@ -111,17 +119,17 @@ object StemMixExporter {
                                     mixed += (a + (b - a) * fraction) * gains[stem]
                                 }
                             }
-                            if (beatEnabled) mixed += DjBeatEngine.sample(outputFrame + frame, 44100, targetBpm, beatStyle) * (beatLevel.coerceIn(0f, 1f) * section.beatMultiplier) * 32767f
-                            mixed = DjBeatEngine.applyPerformance(mixed, outputFrame + frame, 44100, targetBpm, performanceMode, performanceAmount)
+                            if (beatEnabled) mixed += DjBeatEngine.sample(outputFrame + frame, outputSampleRate, targetBpm, beatStyle) * (beatLevel.coerceIn(0f, 1f) * section.beatMultiplier) * 32767f
+                            mixed = DjBeatEngine.applyPerformance(mixed, outputFrame + frame, outputSampleRate, targetBpm, performanceMode, performanceAmount)
                             val filter = if (channel == 0) filterLeft else filterRight
-                            mixed = filter.process(mixed, outputFrame + frame, frames, 44100, targetBpm, filterMode, filterDepth)
+                            mixed = filter.process(mixed, outputFrame + frame, frames, outputSampleRate, targetBpm, filterMode, filterDepth)
                             val echo = if (channel == 0) echoLeft else echoRight
-                            mixed = echo.process(mixed, 44100, targetBpm, echoMode, echoDepth)
+                            mixed = echo.process(mixed, outputSampleRate, targetBpm, echoMode, echoDepth)
                             val eq = if (channel == 0) eqLeft else eqRight
-                            mixed = eq.process(mixed, 44100, eqLowDb, eqMidDb, eqHighDb)
+                            mixed = eq.process(mixed, outputSampleRate, eqLowDb, eqMidDb, eqHighDb)
                             val mastering = if (channel == 0) masteringLeft else masteringRight
-                            val transitionGain = DjAutoTransitionEngine.gainAt(outputFrame + frame, frames, 44100, targetBpm, arrangementGenre)
-                            val finalSample = mastering.process(mixed * masterVolume.coerceIn(0f, 1f) * section.mixGain * transitionGain, 44100, compressorAmount, limiterEnabled, limiterCeilingDb, outputGainDb)
+                            val transitionGain = DjAutoTransitionEngine.gainAt(outputFrame + frame, frames, outputSampleRate, targetBpm, arrangementGenre)
+                            val finalSample = mastering.process(mixed * masterVolume.coerceIn(0f, 1f) * section.mixGain * transitionGain, outputSampleRate, compressorAmount, limiterEnabled, limiterCeilingDb, outputGainDb)
                             buffer.putShort(finalSample.toInt().toShort())
                         }
                     }
@@ -138,7 +146,7 @@ object StemMixExporter {
         }
     }
 
-    private fun writeHeader(out: java.io.OutputStream, frames: Long) {
+    private fun writeHeader(out: java.io.OutputStream, frames: Long, sampleRate: Int) {
         val dataBytes = frames * 4L
         out.write("RIFF".toByteArray(Charsets.US_ASCII))
         out.write(le32(36L + dataBytes))
@@ -146,8 +154,8 @@ object StemMixExporter {
         out.write(le32(16))
         out.write(le16(1))
         out.write(le16(2))
-        out.write(le32(44100))
-        out.write(le32(176400))
+        out.write(le32(sampleRate.toLong()))
+        out.write(le32(sampleRate.toLong() * 4L))
         out.write(le16(4))
         out.write(le16(16))
         out.write("data".toByteArray(Charsets.US_ASCII))
