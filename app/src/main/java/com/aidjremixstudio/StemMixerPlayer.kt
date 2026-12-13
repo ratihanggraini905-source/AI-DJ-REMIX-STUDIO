@@ -52,7 +52,7 @@ class StemMixerPlayer {
             try {
                 val framesPerBlock = 4096
                 val shortsPerBlock = framesPerBlock * 2
-                val source = Array(4) { ShortArray(shortsPerBlock) }
+                val source = Array(4) { ShortArray(shortsPerBlock * 3 + 8) }
                 val output = ShortArray(shortsPerBlock)
                 val sourceFrames = files.minOf { it.length() / 4L }
                 var outputFrame = 0L
