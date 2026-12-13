@@ -1,0 +1,308 @@
+package com.aidjremixstudio
+
+import android.media.MediaPlayer
+import android.net.Uri
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.delay
+import java.util.Locale
+
+private val Ink = Color(0xFF0B0D13)
+private val Panel = Color(0xFF171B26)
+private val Panel2 = Color(0xFF202637)
+private val Gold = Color(0xFFE8C66A)
+private val Muted = Color(0xFF9BA3B5)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = android.graphics.Color.rgb(11, 13, 19)
+        window.navigationBarColor = android.graphics.Color.rgb(11, 13, 19)
+        setContent { MaterialTheme(colorScheme = darkColorScheme(
+            background = Ink, surface = Panel, primary = Gold,
+            onPrimary = Ink, onBackground = Color.White, onSurface = Color.White
+        )) { RemixDashboard() } }
+    }
+}
+
+@Composable
+private fun RemixDashboard() {
+    val context = LocalContext.current
+    var songName by remember { mutableStateOf("No track imported") }
+    var songUri by remember { mutableStateOf<Uri?>(null) }
+    var isPlaying by remember { mutableStateOf(false) }
+    var duration by remember { mutableIntStateOf(0) }
+    var position by remember { mutableIntStateOf(0) }
+    var selectedMode by remember { mutableStateOf("AUTO REMIX") }
+    var selectedGenre by remember { mutableStateOf("DJ Remix") }
+    var bpm by remember { mutableFloatStateOf(128f) }
+    var intensity by remember { mutableFloatStateOf(65f) }
+    var status by remember { mutableStateOf("Import a song to get started") }
+    val player = remember { MediaPlayer() }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(
+                    uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (_: Exception) {}
+            try {
+                player.reset()
+                val afd = context.contentResolver.openAssetFileDescriptor(uri, "r")
+                if (afd != null) {
+                    player.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                    afd.close()
+                    player.setOnPreparedListener {
+                        duration = it.duration
+                        position = 0
+                        songUri = uri
+                        isPlaying = false
+                        status = "Audio ready for preview"
+                    }
+                    player.setOnCompletionListener { isPlaying = false; position = 0 }
+                    player.setOnErrorListener { _, _, _ ->
+                        isPlaying = false
+                        status = "Could not play this audio file"
+                        true
+                    }
+                    player.prepareAsync()
+                    songName = uri.lastPathSegment?.substringAfterLast('/') ?: "Imported audio"
+                    status = "Loading audio…"
+                }
+            } catch (e: Exception) {
+                status = "Import failed: unsupported or unreadable audio"
+            }
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { try { player.release() } catch (_: Exception) {} }
+    }
+
+    LaunchedEffect(isPlaying, songUri) {
+        while (isPlaying && songUri != null) {
+            try { position = player.currentPosition } catch (_: Exception) {}
+            delay(250)
+        }
+    }
+
+    fun togglePlayback() {
+        try {
+            if (songUri == null) {
+                status = "Import an audio file first"
+            } else if (player.isPlaying) {
+                player.pause()
+                isPlaying = false
+            } else {
+                player.start()
+                isPlaying = true
+                status = "Playing original audio preview"
+            }
+        } catch (_: Exception) { status = "Audio is still loading" }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxSize().background(Ink).verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("AI DJ REMIX", color = Gold, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.2.sp)
+                Text("STUDIO  •  MUSIC PRODUCTION", color = Muted, fontSize = 10.sp, letterSpacing = 1.5.sp)
+            }
+            IconButton(onClick = { status = "Settings will be added in a later milestone" }) {
+                Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Gold)
+            }
+        }
+
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("NOW PLAYING", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                    Spacer(Modifier.weight(1f))
+                    Icon(Icons.Default.GraphicEq, contentDescription = null, tint = Gold)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.size(62.dp).clip(RoundedCornerShape(16.dp)).background(
+                        Brush.linearGradient(listOf(Color(0xFF51432A), Color(0xFF24283A)))
+                    ), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.Album, contentDescription = null, tint = Gold, modifier = Modifier.size(36.dp))
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(songName, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(if (songUri == null) "Import audio to begin" else "Local audio • Preview", color = Muted, fontSize = 12.sp)
+                    }
+                    IconButton(onClick = { picker.launch(arrayOf("audio/*")) }) {
+                        Icon(Icons.Default.FileUpload, contentDescription = "Import audio", tint = Gold)
+                    }
+                }
+                WaveformBars()
+                Slider(
+                    value = if (duration > 0) position.toFloat().coerceIn(0f, duration.toFloat()) else 0f,
+                    onValueChange = { position = it.toInt() },
+                    onValueChangeFinished = { try { if (duration > 0) player.seekTo(position) } catch (_: Exception) {} },
+                    valueRange = 0f..(duration.coerceAtLeast(1)).toFloat(),
+                    colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold, inactiveTrackColor = Panel2)
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(formatTime(position), color = Muted, fontSize = 11.sp)
+                    Text(formatTime(duration), color = Muted, fontSize = 11.sp)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { try { player.seekTo((position - 10000).coerceAtLeast(0)) } catch (_: Exception) {} }) {
+                        Icon(Icons.Default.Replay10, contentDescription = "Back 10 seconds", tint = Color.White)
+                    }
+                    FilledIconButton(
+                        onClick = { togglePlayback() },
+                        modifier = Modifier.size(58.dp),
+                        colors = IconButtonDefaults.filledIconButtonColors(containerColor = Gold, contentColor = Ink)
+                    ) {
+                        Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = "Play or pause", modifier = Modifier.size(32.dp))
+                    }
+                    IconButton(onClick = { try { player.seekTo((position + 10000).coerceAtMost(duration)) } catch (_: Exception) {} }) {
+                        Icon(Icons.Default.Forward10, contentDescription = "Forward 10 seconds", tint = Color.White)
+                    }
+                }
+                Text(status, color = Muted, fontSize = 11.sp)
+            }
+        }
+
+        Text("CHOOSE YOUR WORKFLOW", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ModeCard("AUTO REMIX", "AI arrangement", Icons.Default.AutoAwesome, selectedMode == "AUTO REMIX", Modifier.weight(1f)) { selectedMode = "AUTO REMIX" }
+            ModeCard("MANUAL REMIX", "Your controls", Icons.Default.Tune, selectedMode == "MANUAL REMIX", Modifier.weight(1f)) { selectedMode = "MANUAL REMIX" }
+        }
+
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(if (selectedMode == "AUTO REMIX") "AUTO REMIX SETUP" else "MANUAL MIXER", color = Gold, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text("TARGET GENRE", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                val genres = listOf("DJ Remix", "Funkot", "Breakbeat", "Slow Bass", "House", "EDM", "Techno", "Trance", "Dangdut Koplo", "Lo-fi")
+                FlowGenreGrid(genres, selectedGenre) { selectedGenre = it }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("BPM", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.weight(1f))
+                    Text(bpm.toInt().toString(), color = Gold, fontWeight = FontWeight.Bold)
+                }
+                Slider(value = bpm, onValueChange = { bpm = it }, valueRange = 70f..180f, colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold))
+                if (selectedMode == "MANUAL REMIX") {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Effect intensity", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.weight(1f))
+                        Text("${intensity.toInt()}%", color = Gold, fontWeight = FontWeight.Bold)
+                    }
+                    Slider(value = intensity, onValueChange = { intensity = it }, valueRange = 0f..100f, colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold))
+                    Text("Additional EQ, effects and stem controls will be connected to the audio engine in the next stage.", color = Muted, fontSize = 11.sp)
+                } else {
+                    Text("The conversion engine is a separate milestone; this screen currently prepares your source and remix settings.", color = Muted, fontSize = 11.sp)
+                }
+                Button(
+                    onClick = { status = if (songUri == null) "Import a song before starting a remix" else "Settings saved. Remix engine integration is the next milestone." },
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
+                ) {
+                    Icon(Icons.Default.AutoAwesome, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (selectedMode == "AUTO REMIX") "PREPARE AUTO REMIX" else "APPLY MANUAL SETTINGS", fontWeight = FontWeight.ExtraBold)
+                }
+            }
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SmallTool(Icons.Default.FolderOpen, "Projects", Modifier.weight(1f))
+            SmallTool(Icons.Default.Equalizer, "Mastering", Modifier.weight(1f))
+            SmallTool(Icons.Default.LibraryMusic, "Exports", Modifier.weight(1f))
+        }
+        Text("AI DJ REMIX STUDIO  •  LOCAL-FIRST", color = Color(0xFF687083), fontSize = 9.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+    }
+}
+
+@Composable
+private fun ModeCard(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Card(
+        modifier = modifier.height(112.dp).clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(containerColor = if (selected) Color(0xFF332D20) else Panel),
+        border = if (selected) androidx.compose.foundation.BorderStroke(1.dp, Gold) else null,
+        shape = RoundedCornerShape(18.dp)
+    ) {
+        Column(Modifier.fillMaxSize().padding(13.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Icon(icon, contentDescription = null, tint = Gold, modifier = Modifier.size(25.dp))
+            Column {
+                Text(title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                Text(subtitle, color = Muted, fontSize = 10.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun FlowGenreGrid(items: List<String>, selected: String, onSelect: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        items.chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                row.forEach { item ->
+                    val active = item == selected
+                    Box(
+                        Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
+                            .background(if (active) Color(0xFF3B3321) else Panel2)
+                            .clickable { onSelect(item) }.padding(vertical = 10.dp, horizontal = 4.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(item, color = if (active) Gold else Color(0xFFD3D7E1), fontSize = 10.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
+                    }
+                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WaveformBars() {
+    val heights = listOf(12, 23, 17, 31, 21, 38, 25, 16, 33, 24, 40, 19, 29, 15, 35, 22, 12, 30, 19, 38, 24, 14, 27, 18, 34, 21, 12, 29, 17, 36, 23, 14, 31, 19, 27, 13, 35, 22, 16, 30)
+    Row(Modifier.fillMaxWidth().height(44.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+        heights.forEachIndexed { index, h ->
+            Box(Modifier.weight(1f).height(h.dp).clip(CircleShape).background(if (index < 12) Gold else Color(0xFF555D70)))
+        }
+    }
+}
+
+@Composable
+private fun SmallTool(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, modifier: Modifier) {
+    Column(modifier.clip(RoundedCornerShape(13.dp)).background(Panel).padding(vertical = 13.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Icon(icon, contentDescription = null, tint = Gold)
+        Text(label, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+private fun formatTime(ms: Int): String {
+    val seconds = (ms.coerceAtLeast(0) / 1000)
+    return String.format(Locale.US, "%02d:%02d", seconds / 60, seconds % 60)
+}
