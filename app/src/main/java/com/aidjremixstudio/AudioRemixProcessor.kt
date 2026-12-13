@@ -10,6 +10,8 @@ import kotlinx.coroutines.withContext
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileInputStream
+import java.io.RandomAccessFile
+import com.naman14.androidlame.LameBuilder
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -26,10 +28,11 @@ object AudioRemixProcessor {
     suspend fun exportWav(
         context: Context,
         source: Uri,
-        destination: Uri,
+        destination: Uri?,
         genre: String,
         intensity: Int,
-        outputSampleRate: Int = 44100
+        outputSampleRate: Int = 44100,
+        destinationFile: File? = null
     ) = withContext(Dispatchers.IO) {
         require(outputSampleRate in setOf(44100, 48000, 96000)) { "Unsupported output sample rate" }
         val extractor = MediaExtractor()
@@ -144,7 +147,7 @@ object AudioRemixProcessor {
             }
             val finalBytes = finalPcm.length()
             require(finalBytes > 0L && finalBytes <= 0xffffffffL - 36L) { "WAV size is not supported." }
-            val stream = context.contentResolver.openOutputStream(destination, "w")
+            val stream = destinationFile?.outputStream() ?: destination?.let { context.contentResolver.openOutputStream(it, "w") }
                 ?: error("Cannot open destination file")
             BufferedOutputStream(stream).use { wav ->
                 wav.write("RIFF".toByteArray(Charsets.US_ASCII))
@@ -168,6 +171,74 @@ object AudioRemixProcessor {
             pcmFile.delete()
             stereoFile.delete()
             resampledFile.delete()
+        }
+    }
+
+
+    /**
+     * Renders the selected genre processing to a temporary WAV, then encodes it
+     * locally as a standards-compliant MP3 using the bundled LAME encoder.
+     * MP3 supports 32/44.1/48 kHz MPEG-1 rates; 96 kHz projects are rendered
+     * to 48 kHz for the MP3 delivery file.
+     */
+    suspend fun exportMp3(
+        context: Context,
+        source: Uri,
+        destination: Uri,
+        genre: String,
+        intensity: Int,
+        requestedSampleRate: Int = 44100
+    ) = withContext(Dispatchers.IO) {
+        val mp3Rate = if (requestedSampleRate == 96000) 48000 else requestedSampleRate
+        require(mp3Rate in setOf(32000, 44100, 48000)) { "MP3 output supports 32, 44.1 or 48 kHz." }
+        val wav = File.createTempFile("aidj_mp3_source_", ".wav", context.cacheDir)
+        val lame = LameBuilder()
+            .setInSampleRate(mp3Rate)
+            .setOutChannels(2)
+            .setOutBitrate(320)
+            .setOutSampleRate(mp3Rate)
+            .setQuality(5)
+            .build()
+        try {
+            exportWav(context, source, null, genre, intensity, mp3Rate, wav)
+            FileInputStream(wav).use { input ->
+                val header = ByteArray(44)
+                require(input.read(header) == 44 && String(header, 0, 4, Charsets.US_ASCII) == "RIFF") {
+                    "Could not prepare processed audio for MP3 encoding."
+                }
+                val pcmBytes = wav.length() - 44L
+                require(pcmBytes > 0L && pcmBytes % 4L == 0L) { "Processed PCM data is incomplete." }
+                val output = context.contentResolver.openOutputStream(destination, "w")
+                    ?: error("Cannot open MP3 destination.")
+                BufferedOutputStream(output).use { mp3Out ->
+                    val byteBuffer = ByteArray(16384)
+                    val mp3Buffer = ByteArray(7200 + 16384 * 2)
+                    while (true) {
+                        val count = input.read(byteBuffer)
+                        if (count <= 0) break
+                        val usable = count - (count % 4)
+                        if (usable <= 0) continue
+                        val pcm = ShortArray(usable / 2)
+                        var p = 0
+                        var i = 0
+                        while (i < usable) {
+                            val lo = byteBuffer[i].toInt() and 0xff
+                            val hi = byteBuffer[i + 1].toInt()
+                            pcm[p++] = ((hi shl 8) or lo).toShort()
+                            i += 2
+                        }
+                        val samplesPerChannel = pcm.size / 2
+                        val encoded = lame.encodeBufferInterleaved(pcm, samplesPerChannel, mp3Buffer)
+                        if (encoded > 0) mp3Out.write(mp3Buffer, 0, encoded)
+                        if (count < byteBuffer.size) break
+                    }
+                    val flushed = lame.lameFlush(mp3Buffer)
+                    if (flushed > 0) mp3Out.write(mp3Buffer, 0, flushed)
+                }
+            }
+        } finally {
+            try { lame.close() } catch (_: Exception) {}
+            wav.delete()
         }
     }
 
