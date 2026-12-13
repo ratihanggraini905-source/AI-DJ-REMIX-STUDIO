@@ -67,6 +67,10 @@ private fun RemixDashboard() {
     var intensity by remember { mutableFloatStateOf(65f) }
     var status by remember { mutableStateOf("Import a song to get started") }
     var isExporting by remember { mutableStateOf(false) }
+    var stemModelReady by remember { mutableStateOf(StemModelManager.isDownloaded(context)) }
+    var modelBusy by remember { mutableStateOf(false) }
+    var modelProgress by remember { mutableIntStateOf(0) }
+    var modelStatus by remember { mutableStateOf(if (stemModelReady) "Model file found • verify runtime" else "AI stem model belum diunduh • 52 MB") }
     val scope = rememberCoroutineScope()
     val exportPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/wav")) { target ->
         val source = songUri
@@ -299,6 +303,49 @@ private fun RemixDashboard() {
                     Spacer(Modifier.width(8.dp))
                     Text(if (isExporting) "EXPORTING…" else if (selectedMode == "AUTO REMIX") "AUTO REMIX NOT READY" else "PROCESS & EXPORT WAV", fontWeight = FontWeight.ExtraBold)
                 }
+            }
+        }
+
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.GraphicEq, tint = Gold, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("VOCAL & STEM SEPARATION", color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+                Text("SCNet • Model lokal • sekitar 52 MB • lisensi MIT", color = Color.White, fontSize = 12.sp)
+                Text(modelStatus, color = Muted, fontSize = 11.sp)
+                if (modelBusy) {
+                    LinearProgressIndicator(progress = { modelProgress / 100f }, modifier = Modifier.fillMaxWidth(), color = Gold, trackColor = Panel2)
+                }
+                Button(
+                    enabled = !modelBusy,
+                    onClick = {
+                        scope.launch {
+                            modelBusy = true
+                            try {
+                                if (!StemModelManager.isDownloaded(context)) {
+                                    modelProgress = 0
+                                    modelStatus = "Mengunduh model pemisah musik…"
+                                    StemModelManager.download(context) { value -> modelProgress = value }
+                                }
+                                stemModelReady = true
+                                modelProgress = 100
+                                modelStatus = StemModelManager.verifyRuntime(context)
+                            } catch (e: Exception) {
+                                modelStatus = "Model belum siap: ${e.message ?: "periksa koneksi dan ruang penyimpanan"}"
+                                stemModelReady = StemModelManager.isDownloaded(context)
+                            } finally { modelBusy = false }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
+                ) {
+                    Icon(Icons.Default.CloudDownload, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (modelBusy) "MENYIAPKAN MODEL…" else if (stemModelReady) "PERIKSA MODEL AI" else "UNDUH MODEL AI (52 MB)")
+                }
+                Text("Ini baru tahap unduh dan pemeriksaan model. Pemisahan vokal/instrumen belum aktif sampai pipeline STFT dan inferensi disambungkan.", color = Muted, fontSize = 10.sp)
             }
         }
 
