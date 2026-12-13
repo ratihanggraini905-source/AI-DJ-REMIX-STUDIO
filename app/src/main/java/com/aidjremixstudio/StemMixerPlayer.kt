@@ -60,8 +60,7 @@ class StemMixerPlayer {
                             source[i][j] = ((hi shl 8) or lo).toShort()
                         }
                     }
-                    {
-                        val gains = volumes
+                    val gains = volumes
                         val mutedNow = mutes
                         val soloNow = solo
                         for (frame in 0 until readFrames) {
@@ -82,7 +81,6 @@ class StemMixerPlayer {
                             if (written <= 0) break
                             offset += written
                         }
-                    }
                     remainingFrames -= readFrames
                 }
             } catch (_: Exception) {
