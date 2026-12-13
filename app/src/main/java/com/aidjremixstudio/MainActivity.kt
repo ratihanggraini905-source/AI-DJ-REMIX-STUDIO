@@ -93,10 +93,10 @@ private fun RemixDashboard() {
         if (target != null && source != null) {
             scope.launch {
                 isSeparating = true
-                modelStatus = "Memisahkan segmen pertama lagu dengan SCNet…"
+                modelStatus = "Memproses seluruh lagu dengan SCNet per segmen…"
                 try {
-                    StemSeparationProcessor.exportFirstSegmentZip(context, source, target)
-                    modelStatus = "Berhasil: ZIP berisi 4 stem untuk segmen pertama 7,8 detik."
+                    StemSeparationProcessor.exportFullTrackZip(context, source, target)
+                    modelStatus = "Berhasil: ZIP berisi 4 stem sepanjang lagu."
                 } catch (e: Exception) {
                     modelStatus = "Pemisahan gagal: ${e.message ?: "format audio tidak didukung"}"
                 } finally { isSeparating = false }
@@ -369,10 +369,10 @@ private fun RemixDashboard() {
                 ) {
                     Icon(Icons.Default.GraphicEq, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text(if (isSeparating) "MEMISAHKAN AUDIO…" else "PISAHKAN 7,8 DETIK PERTAMA")
+                    Text(if (isSeparating) "MEMISAHKAN SELURUH LAGU…" else "PISAHKAN SELURUH LAGU")
                 }
                 Text(
-                    "Uji integrasi awal: mengekspor vokal, drum, bass, dan instrumen lain untuk 7,8 detik pertama saja. Audio harus stereo/mono PCM hasil decode 44.1 kHz. Belum memproses seluruh lagu; segmen pendek diberi padding senyap.",
+                    "Memisahkan seluruh lagu menjadi vokal, drum, bass, dan instrumen. Audio multi-sample-rate dikonversi otomatis ke 44.1 kHz; pemrosesan memakai segmen 7,8 detik dengan crossfade 1 detik. Perlu ruang penyimpanan sementara yang cukup.",
                     color = Muted, fontSize = 10.sp
                 )
             }
