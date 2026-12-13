@@ -176,7 +176,7 @@ private fun RemixDashboard() {
                 isExporting = true
                 mixerStatus = "Mengekspor hasil gabungan 4 stem…"
                 try {
-                    StemMixExporter.export(context, files, target, mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled, sourceBpm, bpm, beatEnabled, beatStyle, beatLevel / 100f, performanceMode, performanceAmount / 100f, filterMode, filterDepth / 100f, echoMode, echoDepth / 100f, eqLowDb, eqMidDb, eqHighDb, compressorAmount, limiterCeilingDb, outputGainDb, selectedGenre)
+                    StemMixExporter.export(context, files, target, mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled, sourceBpm, bpm, beatEnabled, beatStyle, beatLevel / 100f, performanceMode, performanceAmount / 100f, filterMode, filterDepth / 100f, echoMode, echoDepth / 100f, eqLowDb, eqMidDb, eqHighDb, compressorAmount, limiterCeilingDb, outputGainDb, selectedGenre, outputSampleRate)
                     mixerStatus = "Mix WAV berhasil disimpan."
                 } catch (e: Exception) {
                     mixerStatus = "Ekspor mix gagal: ${e.message ?: "periksa ruang penyimpanan"}"
