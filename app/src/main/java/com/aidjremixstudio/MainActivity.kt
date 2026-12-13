@@ -349,6 +349,45 @@ private fun RemixDashboard() {
                 Text("TARGET GENRE", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 val genres = listOf("DJ Remix", "Funkot", "Breakbeat", "Slow Bass", "House", "EDM", "Techno", "Trance", "Dangdut Koplo", "Lo-fi")
                 FlowGenreGrid(genres, selectedGenre) { selectedGenre = it }
+                Button(
+                    onClick = {
+                        val profile = GenreArrangementProfile.forGenre(selectedGenre)
+                        bpm = profile.targetBpm
+                        beatEnabled = profile.beatEnabled
+                        beatStyle = profile.beatStyle
+                        beatLevel = profile.beatLevel * 100f
+                        mixerVolumes = profile.stemGains
+                        mixerMutes = listOf(false, false, false, false)
+                        mixerSolo = -1
+                        eqLowDb = profile.eqLowDb
+                        eqMidDb = profile.eqMidDb
+                        eqHighDb = profile.eqHighDb
+                        filterMode = profile.filterMode
+                        filterDepth = profile.filterDepth * 100f
+                        echoMode = profile.echoMode
+                        echoDepth = profile.echoDepth * 100f
+                        performanceMode = profile.performanceMode
+                        performanceAmount = profile.performanceAmount * 100f
+                        compressorAmount = profile.compressorAmount
+                        limiterCeilingDb = profile.limiterCeilingDb
+                        outputGainDb = profile.outputGainDb
+                        mixerPlayer?.updateMix(mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled, sourceBpm, bpm)
+                        mixerPlayer?.updateBeat(beatEnabled, beatStyle, beatLevel / 100f)
+                        mixerPlayer?.updateEqualizer(eqLowDb, eqMidDb, eqHighDb)
+                        mixerPlayer?.updateFilter(filterMode, filterDepth / 100f)
+                        mixerPlayer?.updateEcho(echoMode, echoDepth / 100f)
+                        mixerPlayer?.updatePerformance(performanceMode, performanceAmount / 100f)
+                        mixerPlayer?.updateMastering(compressorAmount, limiterCeilingDb, outputGainDb)
+                        mixerStatus = "Preset ${profile.name} diterapkan. Sesuaikan kontrol manual bila diperlukan."
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
+                ) {
+                    Icon(Icons.Default.AutoAwesome, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("TERAPKAN PRESET GENRE")
+                }
+                Text("Preset mengatur beat sintetis, BPM target, level 4 stem, EQ, filter, efek, dan mastering. Ini bukan AI yang mengganti instrumen asli secara neural.", color = Muted, fontSize = 10.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("BPM", color = Color.White, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.weight(1f))
