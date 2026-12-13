@@ -331,9 +331,6 @@ private fun RemixDashboard() {
                 Text("AI DJ REMIX", color = Gold, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.2.sp)
                 Text("STUDIO  •  MUSIC PRODUCTION", color = Muted, fontSize = 10.sp, letterSpacing = 1.5.sp)
             }
-            IconButton(onClick = { status = "Settings will be added in a later milestone" }) {
-                Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Gold)
-            }
         }
 
         Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
@@ -686,7 +683,7 @@ private fun RemixDashboard() {
                             Spacer(Modifier.weight(1f))
                             Text("${(mixerVolumes[index] * 100).toInt()}%", color = Gold, fontSize = 11.sp)
                             TextButton(
-                                enabled = mixerFiles != null,
+                                enabled = true,
                                 onClick = {
                                     mixerSolo = if (mixerSolo == index) -1 else index
                                     mixerPlayer?.updateMix(mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled, sourceBpm, bpm)
@@ -732,7 +729,7 @@ private fun RemixDashboard() {
                 )
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
-                        enabled = mixerFiles != null && !isDetectingBpm,
+                        enabled = !isDetectingBpm,
                         onClick = {
                             val drumStem = mixerFiles?.firstOrNull()
                             if (drumStem == null) {
@@ -824,7 +821,7 @@ private fun RemixDashboard() {
                     Text("${performanceAmount.toInt()}%", color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
                 Slider(
-                    enabled = mixerFiles != null && performanceMode != "Off",
+                    enabled = performanceMode != "Off",
                     value = performanceAmount,
                     onValueChange = { value ->
                         performanceAmount = value
@@ -846,7 +843,7 @@ private fun RemixDashboard() {
                     Text("${filterDepth.toInt()}%", color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
                 Slider(
-                    enabled = mixerFiles != null && filterMode != "Off",
+                    enabled = filterMode != "Off",
                     value = filterDepth,
                     onValueChange = { value ->
                         filterDepth = value
@@ -868,7 +865,7 @@ private fun RemixDashboard() {
                     Text("${echoDepth.toInt()}%", color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
                 Slider(
-                    enabled = mixerFiles != null && echoMode != "Off",
+                    enabled = echoMode != "Off",
                     value = echoDepth,
                     onValueChange = { value ->
                         echoDepth = value
@@ -980,7 +977,7 @@ private fun RemixDashboard() {
                     Text("${limiterCeilingDb.toInt()} dBFS", color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
                 Slider(
-                    enabled = mixerFiles != null && mixerLimiterEnabled,
+                    enabled = mixerLimiterEnabled,
                     value = limiterCeilingDb,
                     onValueChange = { value ->
                         limiterCeilingDb = value
@@ -1067,11 +1064,6 @@ private fun RemixDashboard() {
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SmallTool(Icons.Default.FolderOpen, "Projects", Modifier.weight(1f))
-            SmallTool(Icons.Default.Equalizer, "Mastering", Modifier.weight(1f))
-            SmallTool(Icons.Default.LibraryMusic, "Exports", Modifier.weight(1f))
-        }
         Text("AI DJ REMIX STUDIO  •  LOCAL-FIRST", color = Color(0xFF687083), fontSize = 9.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
     }
 }
