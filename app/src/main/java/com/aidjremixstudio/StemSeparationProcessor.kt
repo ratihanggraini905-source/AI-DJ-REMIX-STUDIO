@@ -272,7 +272,7 @@ object StemSeparationProcessor {
     private fun writeFrames(out: FileOutputStream, stem: Array<FloatArray>, from: Int, until: Int) {
         val bytes = ByteArray((until - from) * 4)
         val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
-        for (i in from until endExclusive) {
+        for (i in from until until) {
             buffer.putShort((stem[0][i].coerceIn(-1f, 1f) * 32767f).roundToInt().toShort())
             buffer.putShort((stem[1][i].coerceIn(-1f, 1f) * 32767f).roundToInt().toShort())
         }
