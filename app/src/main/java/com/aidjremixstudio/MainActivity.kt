@@ -641,7 +641,7 @@ private fun RemixDashboard() {
                                     val files = mixerFiles ?: error("Stem belum tersedia.")
                                     val engine = StemMixerPlayer()
                                     mixerPlayer = engine
-                                    engine.start(files, mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled, sourceBpm, bpm, beatEnabled, beatStyle, beatLevel / 100f, performanceMode, performanceAmount / 100f) {
+                                    engine.start(files, mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled, sourceBpm, bpm, beatEnabled, beatStyle, beatLevel / 100f, performanceMode, performanceAmount / 100f, filterMode, filterDepth / 100f) {
                                         Handler(Looper.getMainLooper()).post {
                                             mixerPlaying = false
                                             if (mixerStatus.startsWith("Memutar")) mixerStatus = "Preview selesai."
