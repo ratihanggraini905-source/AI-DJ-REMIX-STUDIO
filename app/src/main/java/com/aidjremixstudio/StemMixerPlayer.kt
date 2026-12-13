@@ -71,13 +71,26 @@ class StemMixerPlayer {
         track = audioTrack
         audioTrack.play()
         worker = Thread {
-            val readers = files.map { RandomAccessFile(it, "r") }
+            val temporaryStems = mutableListOf<File>()
+            var readers: List<RandomAccessFile> = emptyList()
             try {
+                // Render WSOLA stems once before playback. This keeps the pitch stable at the selected BPM.
+                val requestedSpeed = speedRatio.coerceIn(0.5, 2.0)
+                val playbackFiles = if (kotlin.math.abs(requestedSpeed - 1.0) > 0.005) {
+                    files.mapIndexed { index, input ->
+                        if (stopped.get()) throw InterruptedException("Playback dihentikan.")
+                        val stretched = File.createTempFile("dj_wsola_${index}_", ".pcm", input.parentFile)
+                        temporaryStems.add(stretched)
+                        PitchPreservingTimeStretch.process(input, stretched, requestedSpeed, 44100)
+                        stretched
+                    }
+                } else files
+                readers = playbackFiles.map { RandomAccessFile(it, "r") }
                 val framesPerBlock = 4096
                 val shortsPerBlock = framesPerBlock * 2
                 val source = Array(4) { ShortArray(shortsPerBlock * 3 + 8) }
                 val output = ShortArray(shortsPerBlock)
-                val sourceFrames = files.minOf { it.length() / 4L }
+                val sourceFrames = playbackFiles.minOf { it.length() / 4L }
                 var outputFrame = 0L
                 val filterLeft = DjFilterEngine()
                 val filterRight = DjFilterEngine()
@@ -87,14 +100,14 @@ class StemMixerPlayer {
                 val eqRight = DjEqualizerEngine()
                 val masteringLeft = DjMasteringEngine()
                 val masteringRight = DjMasteringEngine()
-                while (!stopped.get() && outputFrame < (sourceFrames / speedRatio).toLong()) {
-                    val currentSpeed = speedRatio
-                    val totalOutputFrames = (sourceFrames / currentSpeed).toLong()
+                val totalOutputFrames = sourceFrames
+                while (!stopped.get() && outputFrame < totalOutputFrames) {
+                    val currentSpeed = 1.0
                     val remainingOutputFrames = totalOutputFrames - outputFrame
                     if (remainingOutputFrames <= 0L) break
                     val readFrames = minOf(framesPerBlock.toLong(), remainingOutputFrames).toInt()
-                    val sourceStart = (outputFrame * currentSpeed).toLong()
-                    val sourceEnd = minOf(sourceFrames, kotlin.math.ceil((outputFrame + readFrames) * currentSpeed).toLong() + 1L)
+                    val sourceStart = outputFrame
+                    val sourceEnd = minOf(sourceFrames, outputFrame + readFrames + 1L)
                     val sourceCount = (sourceEnd - sourceStart).coerceAtLeast(0L).toInt()
                     for (i in 0 until 4) {
                         val bytes = ByteArray(sourceCount * 4)
@@ -152,6 +165,7 @@ class StemMixerPlayer {
                 // The UI owns status; stop and release safely on any device audio failure.
             } finally {
                 readers.forEach { try { it.close() } catch (_: Exception) {} }
+                temporaryStems.forEach { try { it.delete() } catch (_: Exception) {} }
                 try { audioTrack.pause(); audioTrack.flush(); audioTrack.stop() } catch (_: Exception) {}
                 audioTrack.release()
                 track = null
