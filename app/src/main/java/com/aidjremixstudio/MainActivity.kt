@@ -38,7 +38,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
-import java.util.Locale
+import java.util.Locale\nimport java.io.File\nimport kotlinx.coroutines.withContext
 
 private val Ink = Color(0xFF0B0D13)
 private val Panel = Color(0xFF171B26)
@@ -63,6 +63,11 @@ private fun RemixDashboard() {
     val context = LocalContext.current
     var songName by remember { mutableStateOf("No track imported") }
     var songUri by remember { mutableStateOf<Uri?>(null) }
+    var trackBUri by remember { mutableStateOf<Uri?>(null) }
+    var trackBName by remember { mutableStateOf("Belum ada lagu B") }
+    var trackBBpm by remember { mutableFloatStateOf(120f) }
+    var transitionBars by remember { mutableIntStateOf(4) }
+    var dualMixStatus by remember { mutableStateOf("Impor dua lagu untuk membuat Auto DJ Mix.") }
     var isPlaying by remember { mutableStateOf(false) }
     var duration by remember { mutableIntStateOf(0) }
     var position by remember { mutableIntStateOf(0) }
@@ -107,6 +112,42 @@ private fun RemixDashboard() {
     var mixerPlayer by remember { mutableStateOf<StemMixerPlayer?>(null) }
     var modelStatus by remember { mutableStateOf(if (stemModelReady) "Model file found • verify runtime" else "AI stem model belum diunduh • 52 MB") }
     val scope = rememberCoroutineScope()
+    val trackBPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            try { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
+            trackBUri = uri
+            trackBName = uri.lastPathSegment?.substringAfterLast('/') ?: "Imported track B"
+            dualMixStatus = "Lagu B siap. Atur BPM lalu ekspor Auto DJ Mix."
+        }
+    }
+    val dualMixExportPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/wav")) { target ->
+        val first = songUri
+        val second = trackBUri
+        if (target != null && first != null && second != null) {
+            scope.launch {
+                isExporting = true
+                dualMixStatus = "Mendekode dua lagu dan menyelaraskan tempo…"
+                val pcmA = File.createTempFile("dj_track_a_", ".pcm", context.cacheDir)
+                val pcmB = File.createTempFile("dj_track_b_", ".pcm", context.cacheDir)
+                try {
+                    withContext(Dispatchers.IO) {
+                        AudioPcmDecoder.decodeTo44100Stereo(context, first, pcmA)
+                        AudioPcmDecoder.decodeTo44100Stereo(context, second, pcmB)
+                    }
+                    dualMixStatus = "Membuat crossfade sesuai ketukan…"
+                    DualTrackAutoMixEngine.export(context, pcmA, pcmB, target, sourceBpm, trackBBpm, bpm, transitionBars)
+                    dualMixStatus = "Auto DJ Mix berhasil diekspor sebagai WAV."
+                } catch (e: Exception) {
+                    dualMixStatus = "Auto DJ Mix gagal: ${e.message ?: "format audio tidak didukung"}"
+                } finally {
+                    pcmA.delete()
+                    pcmB.delete()
+                    isExporting = false
+                }
+            }
+        }
+    }
+
     val exportPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/wav")) { target ->
         val source = songUri
         if (target != null && source != null) {
@@ -334,6 +375,44 @@ private fun RemixDashboard() {
                     }
                 }
                 Text(status, color = Muted, fontSize = 11.sp)
+            }
+        }
+
+
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("TWO-TRACK AUTO DJ MIX", color = Gold, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text("TRACK A • ${if (songUri == null) "Belum diimpor" else songName}", color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("TRACK B • $trackBName", color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                OutlinedButton(onClick = { trackBPicker.launch(arrayOf("audio/*")) }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.QueueMusic, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("IMPORT TRACK B")
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("BPM TRACK B", color = Muted, fontSize = 11.sp)
+                    Spacer(Modifier.weight(1f))
+                    Text(trackBBpm.toInt().toString(), color = Gold, fontWeight = FontWeight.Bold)
+                }
+                Slider(value = trackBBpm, onValueChange = { trackBBpm = it }, valueRange = 70f..180f, colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("CROSSFADE", color = Muted, fontSize = 11.sp)
+                    Spacer(Modifier.weight(1f))
+                    Text("$transitionBars bars", color = Gold, fontWeight = FontWeight.Bold)
+                }
+                Slider(value = transitionBars.toFloat(), onValueChange = { transitionBars = it.toInt().coerceIn(1, 16) }, valueRange = 1f..16f, steps = 14, colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold))
+                Button(
+                    enabled = songUri != null && trackBUri != null && !isExporting,
+                    onClick = { dualMixExportPicker.launch("AI-DJ-TWO-TRACK-MIX.wav") },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
+                ) {
+                    Icon(Icons.Default.AutoAwesome, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (isExporting) "PROCESSING…" else "CREATE AUTO DJ MIX")
+                }
+                Text(dualMixStatus, color = Muted, fontSize = 10.sp)
+                Text("Audio kedua lagu didekode ke PCM stereo 44,1 kHz; BPM diselaraskan dengan time-stretch penjaga pitch dan crossfade equal-power.", color = Muted, fontSize = 10.sp)
             }
         }
 
