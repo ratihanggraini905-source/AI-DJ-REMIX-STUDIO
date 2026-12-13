@@ -40,15 +40,29 @@ object StemMixExporter {
         outputGainDb: Float = 0f
     ) = withContext(Dispatchers.IO) {
         require(files.size == 4 && files.all { it.exists() && it.length() >= 4L }) { "Empat stem belum tersedia." }
-        val sourceFrames = files.minOf { it.length() / 4L }
-        require(sourceFrames > 0L) { "Stem kosong." }
-        val speed = (targetBpm.coerceIn(70f, 180f) / sourceBpm.coerceIn(70f, 180f)).toDouble()
-        val frames = kotlin.math.ceil(sourceFrames / speed).toLong()
+        val originalFrames = files.minOf { it.length() / 4L }
+        require(originalFrames > 0L) { "Stem kosong." }
+        val speed = (targetBpm.coerceIn(70f, 180f) / sourceBpm.coerceIn(70f, 180f)).toDouble().coerceIn(0.5, 2.0)
+        val temporaryStems = mutableListOf<File>()
+        val mixFiles = try {
+            if (kotlin.math.abs(speed - 1.0) <= 0.005) files else files.mapIndexed { index, input ->
+                val stretched = File.createTempFile("dj_export_wsola_${index}_", ".pcm", context.cacheDir)
+                temporaryStems.add(stretched)
+                PitchPreservingTimeStretch.process(input, stretched, speed, 44100)
+                stretched
+            }
+        } catch (error: Throwable) {
+            temporaryStems.forEach { it.delete() }
+            throw error
+        }
+        try {
+        val sourceFrames = mixFiles.minOf { it.length() / 4L }
+        val frames = sourceFrames
         require(frames > 0L && frames * 4L <= 0xFFFFFFFFL - 36L) { "Durasi terlalu panjang untuk WAV standar." }
         val output = context.contentResolver.openOutputStream(destination, "w") ?: error("Tidak dapat membuka lokasi ekspor.")
         BufferedOutputStream(output).use { out ->
             writeHeader(out, frames)
-            val readers = files.map { RandomAccessFile(it, "r") }
+            val readers = mixFiles.map { RandomAccessFile(it, "r") }
             try {
                 val framesPerBlock = 4096
                 val samplesPerBlock = framesPerBlock * 2
@@ -69,8 +83,8 @@ object StemMixExporter {
                 val muted = BooleanArray(4) { mutes.getOrElse(it) { false } }
                 while (remaining > 0L) {
                     val blockFrames = minOf(framesPerBlock.toLong(), remaining).toInt()
-                    val sourceStart = (outputFrame * speed).toLong()
-                    val sourceEnd = minOf(sourceFrames, kotlin.math.ceil((outputFrame + blockFrames) * speed).toLong() + 1L)
+                    val sourceStart = outputFrame
+                    val sourceEnd = minOf(sourceFrames, outputFrame + blockFrames + 1L)
                     val sourceFramesNeeded = (sourceEnd - sourceStart).coerceAtLeast(0L).toInt()
                     for (stem in 0 until 4) {
                         val raw = ByteArray(sourceFramesNeeded * 4)
@@ -81,7 +95,7 @@ object StemMixExporter {
                     }
                     buffer.clear()
                     for (frame in 0 until blockFrames) {
-                        val sourcePosition = (outputFrame + frame) * speed - sourceStart
+                        val sourcePosition = (outputFrame + frame) - sourceStart
                         val sourceIndex = sourcePosition.toInt().coerceIn(0, (sourceFramesNeeded - 1).coerceAtLeast(0))
                         val fraction = (sourcePosition - sourceIndex).toFloat()
                         val nextIndex = (sourceIndex + 1).coerceAtMost((sourceFramesNeeded - 1).coerceAtLeast(0))
@@ -114,6 +128,9 @@ object StemMixExporter {
             } finally {
                 readers.forEach { try { it.close() } catch (_: Exception) {} }
             }
+        }
+        } finally {
+            temporaryStems.forEach { try { it.delete() } catch (_: Exception) {} }
         }
     }
 
