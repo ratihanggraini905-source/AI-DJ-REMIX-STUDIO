@@ -18,7 +18,9 @@ object StemMixExporter {
         destination: Uri,
         volumes: List<Float>,
         mutes: List<Boolean>,
-        solo: Int
+        solo: Int,
+        masterVolume: Float = 1f,
+        limiterEnabled: Boolean = true
     ) = withContext(Dispatchers.IO) {
         require(files.size == 4 && files.all { it.exists() && it.length() >= 4L }) { "Empat stem belum tersedia." }
         val frames = files.minOf { it.length() / 4L }
@@ -53,7 +55,10 @@ object StemMixExporter {
                                     mixed += source[stem][frame * 2 + channel] * gains[stem]
                                 }
                             }
-                            buffer.putShort(mixed.coerceIn(-32768f, 32767f).toInt().toShort())
+                            val mastered = mixed * masterVolume.coerceIn(0f, 1f)
+                            val ceiling = 32700f
+                            val finalSample = if (limiterEnabled) mastered.coerceIn(-ceiling, ceiling) else mastered.coerceIn(-32768f, 32767f)
+                            buffer.putShort(finalSample.toInt().toShort())
                         }
                     }
                     out.write(bytes, 0, blockFrames * 4)
