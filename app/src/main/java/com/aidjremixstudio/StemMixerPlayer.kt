@@ -17,6 +17,10 @@ class StemMixerPlayer {
     @Volatile private var masterVolume = 0.90f
     @Volatile private var limiterEnabled = true
     @Volatile private var speedRatio = 1.0
+    @Volatile private var targetTempo = 120f
+    @Volatile private var beatEnabled = false
+    @Volatile private var beatStyle = "Basic"
+    @Volatile private var beatLevel = 0.55f
     private var track: AudioTrack? = null
     private var worker: Thread? = null
 
@@ -27,11 +31,13 @@ class StemMixerPlayer {
         this.masterVolume = masterVolume.coerceIn(0f, 1f)
         this.limiterEnabled = limiterEnabled
         this.speedRatio = targetBpm.coerceIn(70f, 180f).toDouble() / sourceBpm.coerceIn(70f, 180f).toDouble()
+        this.targetTempo = targetBpm.coerceIn(70f, 180f)
     }
 
-    fun start(files: List<File>, volumeValues: List<Float>, muteValues: List<Boolean>, soloIndex: Int, masterVolume: Float = 0.90f, limiterEnabled: Boolean = true, sourceBpm: Float = 120f, targetBpm: Float = 120f, onFinished: () -> Unit) {
+    fun start(files: List<File>, volumeValues: List<Float>, muteValues: List<Boolean>, soloIndex: Int, masterVolume: Float = 0.90f, limiterEnabled: Boolean = true, sourceBpm: Float = 120f, targetBpm: Float = 120f, beatEnabled: Boolean = false, beatStyle: String = "Basic", beatLevel: Float = 0.55f, onFinished: () -> Unit) {
         require(files.size == 4 && files.all { it.exists() && it.length() >= 4L }) { "Empat file stem belum lengkap." }
         updateMix(volumeValues, muteValues, soloIndex, masterVolume, limiterEnabled, sourceBpm, targetBpm)
+        updateBeat(beatEnabled, beatStyle, beatLevel)
         stopped.set(false)
         val minBuffer = AudioTrack.getMinBufferSize(
             44100,
@@ -94,6 +100,7 @@ class StemMixerPlayer {
                                         mixed += (a + (b - a) * fraction) * gains[stem]
                                     }
                                 }
+                                if (beatEnabled) mixed += DjBeatEngine.sample(outputFrame + frame, 44100, targetTempo, beatStyle) * beatLevel * 32767f
                                 val mastered = mixed * masterNow
                                 val finalSample = if (limiterNow) mastered.coerceIn(-32700f, 32700f) else mastered.coerceIn(-32768f, 32767f)
                                 output[frame * 2 + channel] = finalSample.roundToInt().toShort()
@@ -118,6 +125,12 @@ class StemMixerPlayer {
                 onFinished()
             }
         }.apply { name = "StemMixerPlayback"; start() }
+    }
+
+    fun updateBeat(enabled: Boolean, style: String, level: Float) {
+        beatEnabled = enabled
+        beatStyle = style
+        beatLevel = level.coerceIn(0f, 1f)
     }
 
     fun stop() {
