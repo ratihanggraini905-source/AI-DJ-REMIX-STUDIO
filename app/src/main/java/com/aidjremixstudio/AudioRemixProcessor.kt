@@ -228,11 +228,11 @@ object AudioRemixProcessor {
                             i += 2
                         }
                         val samplesPerChannel = pcm.size / 2
-                        val encoded = lame.encodeBufferInterleaved(pcm, samplesPerChannel, mp3Buffer)
+                        val encoded = lame.encodeBufferInterLeaved(pcm, samplesPerChannel, mp3Buffer)
                         if (encoded > 0) mp3Out.write(mp3Buffer, 0, encoded)
                         if (count < byteBuffer.size) break
                     }
-                    val flushed = lame.lameFlush(mp3Buffer)
+                    val flushed = lame.flush(mp3Buffer)
                     if (flushed > 0) mp3Out.write(mp3Buffer, 0, flushed)
                 }
             }
