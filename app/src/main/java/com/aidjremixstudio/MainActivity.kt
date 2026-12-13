@@ -87,7 +87,9 @@ private fun RemixDashboard() {
     var mixerLimiterEnabled by remember { mutableStateOf(true) }
     var beatEnabled by remember { mutableStateOf(false) }
     var beatStyle by remember { mutableStateOf("Basic") }
-    var beatLevel by remember { mutableFloatStateOf(55f) }\n    var performanceMode by remember { mutableStateOf("Off") }\n    var performanceAmount by remember { mutableFloatStateOf(75f) }
+    var beatLevel by remember { mutableFloatStateOf(55f) }
+    var performanceMode by remember { mutableStateOf("Off") }
+    var performanceAmount by remember { mutableFloatStateOf(75f) }
     var mixerStatus by remember { mutableStateOf("Pisahkan lagu untuk membuka mixer 4 stem.") }
     var mixerPlayer by remember { mutableStateOf<StemMixerPlayer?>(null) }
     var modelStatus by remember { mutableStateOf(if (stemModelReady) "Model file found • verify runtime" else "AI stem model belum diunduh • 52 MB") }
