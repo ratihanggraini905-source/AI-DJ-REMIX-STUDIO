@@ -11,11 +11,14 @@ Native Android project built from scratch with Kotlin and Jetpack Compose.
 - Full-track SCNet separation into drums, bass, other instruments, and vocals (official model output order), chunked with overlap and crossfade.
 - Automatic conversion of mono/stereo audio from supported sample rates (8–192 kHz) to the model's 44.1 kHz stereo input using windowed-sinc resampling.
 - Export of four stereo PCM16 WAV stems inside a ZIP file.
+- Persistent local copies of separated stems for the interactive mixer.
+- Four-stem live preview mixer with independent volume, mute, solo, play/stop, and reset controls; changes are applied during playback.
 - Cancellation checks during decoding and between model segments.
 
 ## Important limitations
 - Auto Remix genre arrangement is not implemented yet.
 - BPM selection is not yet applied to rendered audio.
+- The four-stem mixer becomes available after a successful full-track separation and ZIP export. Its preview uses the locally cached PCM stems.
 - Stem separation has an end-to-end synthetic-audio runtime check. Output ordering is aligned with the official SCNet source list (drums, bass, other, vocals); separation quality, long-track behavior, device speed, and memory use still require testing with real songs on Android hardware.
 - The current Manual Remix export is a basic tonal/bass treatment, not a new arrangement with generated instruments.
 - Audio processing runs locally; no paid API or subscription is required. Downloading the model requires an internet connection once.
