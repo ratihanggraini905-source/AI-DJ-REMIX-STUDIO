@@ -75,6 +75,10 @@ private fun RemixDashboard() {
     var liveDjCrossfade by remember { mutableFloatStateOf(0f) }
     var liveDjStatus by remember { mutableStateOf("Live deck siap setelah Track A dan B diimpor.") }
     var isPlaying by remember { mutableStateOf(false) }
+    var remixPreviewPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+    var remixPreviewFile by remember { mutableStateOf<File?>(null) }
+    var isRenderingPreview by remember { mutableStateOf(false) }
+    var isRemixPreviewPlaying by remember { mutableStateOf(false) }
     var duration by remember { mutableIntStateOf(0) }
     var position by remember { mutableIntStateOf(0) }
     var selectedMode by remember { mutableStateOf("AUTO REMIX") }
@@ -157,15 +161,15 @@ private fun RemixDashboard() {
         }
     }
 
-    val exportPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/wav")) { target ->
+    val exportPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/mpeg")) { target ->
         val source = songUri
         if (target != null && source != null) {
             scope.launch {
                 isExporting = true
-                status = "Processing audio and exporting WAV…"
+                status = "Memproses remix dan mengodekan MP3…"
                 try {
-                    AudioRemixProcessor.exportWav(context, source, target, selectedGenre, intensity.toInt(), outputSampleRate)
-                    status = "WAV export complete. Saved to the selected location."
+                    AudioRemixProcessor.exportMp3(context, source, target, selectedGenre, intensity.toInt(), outputSampleRate)
+                    status = "MP3 berhasil diekspor."
                 } catch (e: Exception) {
                     status = "Export failed: ${e.message ?: "unsupported audio"}"
                 } finally { isExporting = false }
@@ -271,6 +275,8 @@ private fun RemixDashboard() {
             try { bassBoost?.release() } catch (_: Exception) {}
             try { virtualizer?.release() } catch (_: Exception) {}
             try { player.release() } catch (_: Exception) {}
+            try { remixPreviewPlayer?.release() } catch (_: Exception) {}
+            try { remixPreviewFile?.delete() } catch (_: Exception) {}
             try { mixerPlayer?.stop() } catch (_: Exception) {}
             try { liveDjPlayer?.release() } catch (_: Exception) {}
         }
@@ -582,19 +588,86 @@ private fun RemixDashboard() {
                     Text("Auto Remix applies the selected genre profile and tonal processing, then renders a WAV file. Neural instrument replacement and automatic vocal/drum separation are separate features; use SCNet Stem Separation for 4-stem processing.", color = Muted, fontSize = 11.sp)
                 }
                 Button(
+                    enabled = songUri != null && !isRenderingPreview && !isExporting,
                     onClick = {
-                        if (songUri == null) status = "Import a song before starting a remix"
+                        val source = songUri
+                        if (source == null) {
+                            status = "Impor lagu terlebih dahulu."
+                        } else if (isRemixPreviewPlaying) {
+                            remixPreviewPlayer?.pause()
+                            isRemixPreviewPlaying = false
+                            status = "Preview remix dijeda."
+                        } else if (remixPreviewFile?.exists() == true && remixPreviewPlayer != null) {
+                            try {
+                                remixPreviewPlayer?.start()
+                                isRemixPreviewPlaying = true
+                                status = "Memutar preview hasil remix."
+                            } catch (_: Exception) {
+                                status = "Preview belum siap. Tekan Preview Remix lagi."
+                            }
+                        } else {
+                            scope.launch {
+                                isRenderingPreview = true
+                                status = "Membuat preview remix…"
+                                try {
+                                    try { player.pause(); isPlaying = false } catch (_: Exception) {}
+                                    try { remixPreviewPlayer?.release() } catch (_: Exception) {}
+                                    remixPreviewFile?.delete()
+                                    val rendered = File.createTempFile("aidj_remix_preview_", ".wav", context.cacheDir)
+                                    AudioRemixProcessor.exportWav(context, source, null, selectedGenre, intensity.toInt(), outputSampleRate, rendered)
+                                    val preview = MediaPlayer()
+                                    remixPreviewPlayer = preview
+                                    remixPreviewFile = rendered
+                                    preview.setDataSource(rendered.absolutePath)
+                                    preview.setOnPreparedListener { mp ->
+                                        mp.start()
+                                        isRemixPreviewPlaying = true
+                                        status = "Memutar preview remix • $selectedGenre."
+                                    }
+                                    preview.setOnCompletionListener {
+                                        isRemixPreviewPlaying = false
+                                        status = "Preview selesai. Anda dapat mengubah genre atau mengekspor MP3."
+                                    }
+                                    preview.setOnErrorListener { _, _, _ ->
+                                        isRemixPreviewPlaying = false
+                                        status = "Preview gagal diputar."
+                                        true
+                                    }
+                                    preview.prepareAsync()
+                                } catch (e: Exception) {
+                                    status = "Preview gagal: ${e.message ?: "audio tidak didukung"}"
+                                    remixPreviewFile?.delete()
+                                    remixPreviewFile = null
+                                } finally {
+                                    isRenderingPreview = false
+                                }
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Panel2, contentColor = Gold)
+                ) {
+                    Icon(if (isRemixPreviewPlaying) Icons.Default.Pause else Icons.Default.Headphones, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (isRenderingPreview) "RENDERING PREVIEW…" else if (isRemixPreviewPlaying) "PAUSE REMIX PREVIEW" else "PREVIEW REMIX", fontWeight = FontWeight.ExtraBold)
+                }
+                Button(
+                    enabled = songUri != null && !isExporting && !isRenderingPreview,
+                    onClick = {
+                        if (songUri == null) status = "Import a song before exporting"
                         else if (isExporting) status = "Export is already running"
-                        else exportPicker.launch("AI-DJ-${selectedMode.replace(" ", "-")}-${selectedGenre.replace(" ", "-")}.wav")
+                        else exportPicker.launch("AI-DJ-${selectedMode.replace(" ", "-")}-${selectedGenre.replace(" ", "-")}.mp3")
                     },
                     modifier = Modifier.fillMaxWidth().height(52.dp),
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
                 ) {
-                    Icon(if (selectedMode == "AUTO REMIX") Icons.Default.AutoAwesome else Icons.Default.SaveAlt, contentDescription = null)
+                    Icon(Icons.Default.SaveAlt, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text(if (isExporting) "EXPORTING…" else if (selectedMode == "AUTO REMIX") "AUTO REMIX & EXPORT WAV" else "PROCESS & EXPORT WAV", fontWeight = FontWeight.ExtraBold)
+                    Text(if (isExporting) "EXPORTING MP3…" else "EXPORT REMIX • MP3", fontWeight = FontWeight.ExtraBold)
                 }
+                Text("Preview dirender ke file sementara dan tidak disimpan. Export membuat file MP3. Jika sample rate proyek 96 kHz, file MP3 akhir dikonversi ke 48 kHz.", color = Muted, fontSize = 10.sp)
             }
         }
 
