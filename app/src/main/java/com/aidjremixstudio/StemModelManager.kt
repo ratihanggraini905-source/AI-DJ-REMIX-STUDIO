@@ -3,6 +3,9 @@ package com.aidjremixstudio
 import android.content.Context
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
+import ai.onnxruntime.OnnxTensor
+import ai.onnxruntime.TensorInfo
+import java.nio.FloatBuffer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -99,9 +102,38 @@ object StemModelManager {
         }
         val session = env.createSession(file.absolutePath, options)
         try {
-            val inputs = session.inputInfo.keys.joinToString()
-            val outputs = session.outputInfo.keys.joinToString()
-            "Model berhasil dimuat. Input: $inputs • Output: $outputs"
+            check(session.inputInfo.containsKey("mix_spec")) {
+                "Nama input model tidak sesuai: mix_spec tidak ditemukan."
+            }
+            check(session.outputInfo.containsKey("stems_spec")) {
+                "Nama output model tidak sesuai: stems_spec tidak ditemukan."
+            }
+
+            // Run a real zero-signal inference smoke test. This validates that
+            // ONNX Runtime can execute the graph, not merely open the file.
+            val inputData = FloatArray(4 * 2049 * 338)
+            val input = OnnxTensor.createTensor(
+                env,
+                FloatBuffer.wrap(inputData),
+                longArrayOf(1, 4, 2049, 338)
+            )
+            try {
+                session.run(mapOf("mix_spec" to input)).use { result ->
+                    val output = result.get("stems_spec") as? OnnxTensor
+                        ?: error("Model tidak menghasilkan tensor stems_spec.")
+                    try {
+                        val shape = (output.info as TensorInfo).shape
+                        check(shape.contentEquals(longArrayOf(1, 4, 4, 2049, 338))) {
+                            "Bentuk output model tidak sesuai: ${shape.contentToString()}"
+                        }
+                    } finally {
+                        output.close()
+                    }
+                }
+            } finally {
+                input.close()
+            }
+            "Model SCNet berhasil dimuat dan uji inferensi ONNX berhasil. Pipeline pemisahan audio belum terhubung."
         } finally {
             session.close()
             options.close()
