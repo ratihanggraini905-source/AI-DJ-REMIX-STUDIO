@@ -282,7 +282,12 @@ private fun RemixDashboard() {
         }
     }
 
-    LaunchedEffect(intensity, selectedGenre, equalizer, bassBoost, virtualizer) {
+    LaunchedEffect(intensity, selectedGenre, outputSampleRate, equalizer, bassBoost, virtualizer) {
+        try { remixPreviewPlayer?.release() } catch (_: Exception) {}
+        remixPreviewPlayer = null
+        remixPreviewFile?.delete()
+        remixPreviewFile = null
+        isRemixPreviewPlaying = false
         val amount = intensity.toInt().coerceIn(0, 100)
         try {
             bassBoost?.setStrength((amount * 10).toShort())
