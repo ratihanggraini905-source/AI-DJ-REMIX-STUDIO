@@ -105,7 +105,7 @@ object AudioPcmDecoder {
     }
 
     /** Converts PCM 8/16/24/32-bit integer or float and any channel count to stereo PCM16. */
-    private fun convertToStereoPcm16(data: ByteArray, channels: Int, encoding: Int): ByteArray {
+    internal fun convertToStereoPcm16(data: ByteArray, channels: Int, encoding: Int): ByteArray {
         val bytesPerSample = when (encoding) {
             android.media.AudioFormat.ENCODING_PCM_8BIT -> 1
             android.media.AudioFormat.ENCODING_PCM_16BIT -> 2
