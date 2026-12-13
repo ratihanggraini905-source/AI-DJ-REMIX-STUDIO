@@ -625,6 +625,7 @@ private fun RemixDashboard() {
                                     remixPreviewFile = rendered
                                     preview.setDataSource(rendered.absolutePath)
                                     preview.setOnPreparedListener { mp ->
+                                        isRenderingPreview = false
                                         mp.start()
                                         isRemixPreviewPlaying = true
                                         status = "Memutar preview remix • $selectedGenre."
@@ -634,17 +635,17 @@ private fun RemixDashboard() {
                                         status = "Preview selesai. Anda dapat mengubah genre atau mengekspor MP3."
                                     }
                                     preview.setOnErrorListener { _, _, _ ->
+                                        isRenderingPreview = false
                                         isRemixPreviewPlaying = false
                                         status = "Preview gagal diputar."
                                         true
                                     }
                                     preview.prepareAsync()
                                 } catch (e: Exception) {
+                                    isRenderingPreview = false
                                     status = "Preview gagal: ${e.message ?: "audio tidak didukung"}"
                                     remixPreviewFile?.delete()
                                     remixPreviewFile = null
-                                } finally {
-                                    isRenderingPreview = false
                                 }
                             }
                         }
