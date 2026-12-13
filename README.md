@@ -13,6 +13,7 @@ Native Android project built from scratch with Kotlin and Jetpack Compose.
 - Export of four stereo PCM16 WAV stems inside a ZIP file.
 - Persistent local copies of separated stems for the interactive mixer.
 - Four-stem live preview mixer with independent volume, mute, solo, play/stop, and reset controls; changes are applied during playback.
+- Offline WAV export of the current four-stem mix, respecting volume, mute, and solo settings.
 - Cancellation checks during decoding and between model segments.
 
 ## Important limitations
