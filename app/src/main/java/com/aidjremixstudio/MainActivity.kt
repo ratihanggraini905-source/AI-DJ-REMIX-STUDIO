@@ -75,6 +75,13 @@ private fun RemixDashboard() {
     var isSeparating by remember { mutableStateOf(false) }
     var separationProgress by remember { mutableIntStateOf(0) }
     var separationJob by remember { mutableStateOf<Job?>(null) }
+    var mixerFiles by remember { mutableStateOf(StemSeparationProcessor.mixerStemFiles(context).takeIf { files -> files.all { it.exists() && it.length() > 44L } }) }
+    var mixerPlaying by remember { mutableStateOf(false) }
+    var mixerVolumes by remember { mutableStateOf(listOf(0.85f, 0.85f, 0.85f, 0.85f)) }
+    var mixerMutes by remember { mutableStateOf(listOf(false, false, false, false)) }
+    var mixerSolo by remember { mutableIntStateOf(-1) }
+    var mixerStatus by remember { mutableStateOf("Pisahkan lagu untuk membuka mixer 4 stem.") }
+    var mixerPlayer by remember { mutableStateOf<StemMixerPlayer?>(null) }
     var modelStatus by remember { mutableStateOf(if (stemModelReady) "Model file found • verify runtime" else "AI stem model belum diunduh • 52 MB") }
     val scope = rememberCoroutineScope()
     val exportPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/wav")) { target ->
@@ -105,6 +112,8 @@ private fun RemixDashboard() {
                         modelStatus = "Memisahkan audio… $value%"
                     }
                     modelStatus = "Berhasil: ZIP berisi 4 stem sepanjang lagu."
+                    mixerFiles = StemSeparationProcessor.mixerStemFiles(context).takeIf { files -> files.all { it.exists() && it.length() > 44L } }
+                    mixerStatus = if (mixerFiles != null) "4 stem siap diputar dan di-mix." else "Stem tersimpan; mixer belum siap."
                 } catch (e: CancellationException) {
                     modelStatus = "Pemisahan dibatalkan."
                     throw e
@@ -174,6 +183,7 @@ private fun RemixDashboard() {
             try { bassBoost?.release() } catch (_: Exception) {}
             try { virtualizer?.release() } catch (_: Exception) {}
             try { player.release() } catch (_: Exception) {}
+            try { mixerPlayer?.stop() } catch (_: Exception) {}
         }
     }
 
@@ -399,6 +409,100 @@ private fun RemixDashboard() {
                     "Urutan file ZIP: drums, bass, other-instruments, vocals (mengikuti urutan keluaran model SCNet resmi). Audio multi-sample-rate dikonversi otomatis ke 44.1 kHz; pemrosesan memakai segmen 7,8 detik dengan crossfade 1 detik. Perlu ruang penyimpanan sementara yang cukup.",
                     color = Muted, fontSize = 10.sp
                 )
+            }
+        }
+
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Tune, tint = Gold, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("4-STEM DJ MIXER", color = Gold, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Spacer(Modifier.weight(1f))
+                    Text(if (mixerFiles != null) "READY" else "LOCKED", color = if (mixerFiles != null) Gold else Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+                Text(mixerStatus, color = Muted, fontSize = 11.sp)
+                val stemLabels = listOf("DRUMS", "BASS", "OTHER", "VOCALS")
+                stemLabels.forEachIndexed { index, label ->
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(label, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                            Spacer(Modifier.weight(1f))
+                            Text("${(mixerVolumes[index] * 100).toInt()}%", color = Gold, fontSize = 11.sp)
+                            TextButton(
+                                enabled = mixerFiles != null,
+                                onClick = {
+                                    mixerSolo = if (mixerSolo == index) -1 else index
+                                    mixerPlayer?.updateMix(mixerVolumes, mixerMutes, mixerSolo)
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                            ) { Text(if (mixerSolo == index) "SOLO ON" else "SOLO", color = if (mixerSolo == index) Gold else Muted, fontSize = 10.sp) }
+                            TextButton(
+                                enabled = mixerFiles != null,
+                                onClick = {
+                                    mixerMutes = mixerMutes.toMutableList().also { it[index] = !it[index] }
+                                    mixerPlayer?.updateMix(mixerVolumes, mixerMutes, mixerSolo)
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                            ) { Text(if (mixerMutes[index]) "MUTED" else "MUTE", color = if (mixerMutes[index]) Color(0xFFFF7777) else Muted, fontSize = 10.sp) }
+                        }
+                        Slider(
+                            enabled = mixerFiles != null,
+                            value = mixerVolumes[index],
+                            onValueChange = { value ->
+                                mixerVolumes = mixerVolumes.toMutableList().also { it[index] = value }
+                                mixerPlayer?.updateMix(mixerVolumes, mixerMutes, mixerSolo)
+                            },
+                            valueRange = 0f..1f,
+                            colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold, inactiveTrackColor = Panel2)
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        enabled = mixerFiles != null,
+                        onClick = {
+                            if (mixerPlaying) {
+                                mixerPlayer?.stop()
+                                mixerPlayer = null
+                                mixerPlaying = false
+                                mixerStatus = "Preview mixer dihentikan."
+                            } else {
+                                try {
+                                    val files = mixerFiles ?: error("Stem belum tersedia.")
+                                    val engine = StemMixerPlayer()
+                                    mixerPlayer = engine
+                                    engine.start(files, mixerVolumes, mixerMutes, mixerSolo) {
+                                        mixerPlaying = false
+                                        mixerStatus = "Preview selesai."
+                                    }
+                                    mixerPlaying = true
+                                    mixerStatus = "Memutar gabungan stem • kontrol berlaku langsung."
+                                } catch (e: Exception) {
+                                    mixerStatus = "Mixer gagal: ${e.message ?: "audio tidak tersedia"}"
+                                    mixerPlaying = false
+                                }
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
+                    ) {
+                        Icon(if (mixerPlaying) Icons.Default.Stop else Icons.Default.PlayArrow, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (mixerPlaying) "STOP MIX" else "PLAY MIX")
+                    }
+                    OutlinedButton(
+                        enabled = mixerFiles != null,
+                        onClick = {
+                            mixerVolumes = listOf(0.85f, 0.85f, 0.85f, 0.85f)
+                            mixerMutes = listOf(false, false, false, false)
+                            mixerSolo = -1
+                            mixerPlayer?.updateMix(mixerVolumes, mixerMutes, mixerSolo)
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("RESET MIX", color = Gold) }
+                }
+                Text("Preview mixer lokal 44.1 kHz stereo. Geser volume, MUTE, dan SOLO saat audio berjalan untuk mendengar perubahan langsung.", color = Muted, fontSize = 10.sp)
             }
         }
 
