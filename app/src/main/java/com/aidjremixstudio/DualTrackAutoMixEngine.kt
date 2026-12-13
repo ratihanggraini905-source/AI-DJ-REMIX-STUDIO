@@ -65,18 +65,21 @@ object DualTrackAutoMixEngine {
                         while (frame < totalFrames) {
                             val count = min(blockFrames.toLong(), totalFrames - frame).toInt()
                             buffer.clear()
+                            val crossStart = aFrames - transitionFrames
+                            val aStart = frame.coerceAtMost(aFrames - 1L)
+                            val bStart = (frame - crossStart).coerceIn(0L, bFrames - 1L)
+                            val aSamples = readStereoRange(a, aStart, count, aFrames)
+                            val bSamples = readStereoRange(b, bStart, count, bFrames)
                             for (i in 0 until count) {
                                 val absolute = frame + i
-                                val aFrame = absolute.coerceAtMost(aFrames - 1L)
-                                val bFrame = (absolute - (aFrames - transitionFrames)).coerceIn(0L, bFrames - 1L)
-                                val inTransition = absolute >= aFrames - transitionFrames
-                                val t = if (inTransition) ((absolute - (aFrames - transitionFrames)).toDouble() / transitionFrames).coerceIn(0.0, 1.0) else 0.0
-                                val gainA = if (inTransition) cos(t * PI / 2.0).toFloat() else 1f
+                                val inTransition = absolute >= crossStart
+                                val t = if (inTransition) ((absolute - crossStart).toDouble() / transitionFrames).coerceIn(0.0, 1.0) else 0.0
+                                val gainA = if (inTransition) cos(t * PI / 2.0).toFloat() else if (absolute < aFrames) 1f else 0f
                                 val gainB = if (inTransition) sin(t * PI / 2.0).toFloat() else if (absolute >= aFrames) 1f else 0f
-                                val sa = readStereoFrame(a, aFrame)
-                                val sb = readStereoFrame(b, bFrame)
+                                val aIndex = (absolute - aStart).coerceIn(0L, count.toLong() - 1L).toInt() * 2
+                                val bIndex = (absolute - crossStart - bStart).coerceIn(0L, count.toLong() - 1L).toInt() * 2
                                 for (channel in 0..1) {
-                                    val mixed = sa[channel] * gainA + sb[channel] * gainB
+                                    val mixed = aSamples[aIndex + channel] * gainA + bSamples[bIndex + channel] * gainB
                                     buffer.putShort(mixed.coerceIn(-32768f, 32767f).toInt().toShort())
                                 }
                             }
@@ -92,12 +95,24 @@ object DualTrackAutoMixEngine {
         }
     }
 
-    private fun readStereoFrame(file: RandomAccessFile, frame: Long): FloatArray {
-        val bytes = ByteArray(4)
-        file.seek(frame * BYTES_PER_FRAME)
+    private fun readStereoRange(file: RandomAccessFile, start: Long, count: Int, totalFrames: Long): FloatArray {
+        val result = FloatArray(count * 2)
+        val available = min(count.toLong(), (totalFrames - start).coerceAtLeast(0L)).toInt()
+        if (available <= 0) return result
+        val bytes = ByteArray(available * 4)
+        file.seek(start * BYTES_PER_FRAME)
         file.readFully(bytes)
-        val b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
-        return floatArrayOf(b.short.toFloat(), b.short.toFloat())
+        val input = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        for (i in 0 until available * 2) result[i] = input.short.toFloat()
+        if (available < count) {
+            val left = result[(available - 1) * 2]
+            val right = result[(available - 1) * 2 + 1]
+            for (i in available until count) {
+                result[i * 2] = left
+                result[i * 2 + 1] = right
+            }
+        }
+        return result
     }
 
     private fun writeHeader(out: java.io.OutputStream, frames: Long) {
