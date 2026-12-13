@@ -106,6 +106,7 @@ object AudioPcmDecoder {
 
     /** Converts PCM 8/16/24/32-bit integer or float and any channel count to stereo PCM16. */
     internal fun convertToStereoPcm16(data: ByteArray, channels: Int, encoding: Int): ByteArray {
+        require(channels > 0) { "Jumlah kanal PCM tidak valid." }
         val bytesPerSample = when (encoding) {
             android.media.AudioFormat.ENCODING_PCM_8BIT -> 1
             android.media.AudioFormat.ENCODING_PCM_16BIT -> 2
@@ -114,7 +115,9 @@ object AudioPcmDecoder {
             android.media.AudioFormat.ENCODING_PCM_FLOAT -> 4
             else -> error("Format PCM tidak didukung: $encoding")
         }
-        val frames = data.size / (channels * bytesPerSample)
+        val bytesPerFrame = channels.toLong() * bytesPerSample
+        require(data.size.toLong() % bytesPerFrame == 0L) { "Data PCM terpotong di tengah frame." }
+        val frames = (data.size.toLong() / bytesPerFrame).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         val input = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
         val output = ByteBuffer.allocate(frames * 4).order(ByteOrder.LITTLE_ENDIAN)
         fun readSample(): Float = when (encoding) {
@@ -149,11 +152,16 @@ object AudioPcmDecoder {
 
     internal fun resamplePcm16StereoFile(source: File, destination: File, sourceRate: Int, targetRate: Int) {
         require(sourceRate > 0 && targetRate in setOf(44100, 48000, 96000))
+        require(source.exists() && source.length() >= 4L && source.length() % 4L == 0L) {
+            "File PCM stereo kosong atau terpotong."
+        }
         resample(source, destination, sourceRate, targetRate)
     }
 
     private fun resample(source: File, destination: File, sourceRate: Int, targetRate: Int) {
+        require(sourceRate > 0 && targetRate > 0)
         val sourceFrames = source.length() / 4L
+        require(sourceFrames > 0L) { "File PCM tidak memiliki frame audio." }
         val targetFrames = (sourceFrames.toDouble() * targetRate / sourceRate).toLong().coerceAtLeast(1L)
         RandomAccessFile(source, "r").use { input ->
             RandomAccessFile(destination, "rw").use { output ->
