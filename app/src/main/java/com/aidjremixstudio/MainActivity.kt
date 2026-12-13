@@ -6,6 +6,8 @@ import android.media.audiofx.BassBoost
 import android.media.audiofx.Virtualizer
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -473,8 +475,10 @@ private fun RemixDashboard() {
                                     val engine = StemMixerPlayer()
                                     mixerPlayer = engine
                                     engine.start(files, mixerVolumes, mixerMutes, mixerSolo) {
-                                        mixerPlaying = false
-                                        mixerStatus = "Preview selesai."
+                                        Handler(Looper.getMainLooper()).post {
+                                            mixerPlaying = false
+                                            if (mixerStatus.startsWith("Memutar")) mixerStatus = "Preview selesai."
+                                        }
                                     }
                                     mixerPlaying = true
                                     mixerStatus = "Memutar gabungan stem • kontrol berlaku langsung."
