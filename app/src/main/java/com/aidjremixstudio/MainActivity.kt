@@ -526,7 +526,7 @@ private fun RemixDashboard() {
                                     try {
                                         val result = AutomaticBpmDetector.detect(drumStem)
                                         sourceBpm = result.bpm
-                                        mixerPlayer?.updateMix(mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled, sourceBpm, bpm)
+                                        mixerPlayer?.updateMix(mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled, result.bpm, bpm)
                                         bpmDetectionStatus = "Perkiraan ${"$"}{result.bpm.toInt()} BPM • keyakinan ${"$"}{(result.confidence * 100).toInt()}%"
                                     } catch (e: Exception) {
                                         bpmDetectionStatus = "Deteksi gagal: ${"$"}{e.message ?: "coba lagu lain"}"
