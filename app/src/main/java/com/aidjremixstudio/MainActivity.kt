@@ -97,6 +97,9 @@ private fun RemixDashboard() {
     var eqLowDb by remember { mutableFloatStateOf(0f) }
     var eqMidDb by remember { mutableFloatStateOf(0f) }
     var eqHighDb by remember { mutableFloatStateOf(0f) }
+    var compressorAmount by remember { mutableFloatStateOf(35f) }
+    var limiterCeilingDb by remember { mutableFloatStateOf(-1f) }
+    var outputGainDb by remember { mutableFloatStateOf(0f) }
     var mixerStatus by remember { mutableStateOf("Pisahkan lagu untuk membuka mixer 4 stem.") }
     var mixerPlayer by remember { mutableStateOf<StemMixerPlayer?>(null) }
     var modelStatus by remember { mutableStateOf(if (stemModelReady) "Model file found • verify runtime" else "AI stem model belum diunduh • 52 MB") }
@@ -123,7 +126,7 @@ private fun RemixDashboard() {
                 isExporting = true
                 mixerStatus = "Mengekspor hasil gabungan 4 stem…"
                 try {
-                    StemMixExporter.export(context, files, target, mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled, sourceBpm, bpm, beatEnabled, beatStyle, beatLevel / 100f, performanceMode, performanceAmount / 100f, filterMode, filterDepth / 100f, echoMode, echoDepth / 100f, eqLowDb, eqMidDb, eqHighDb)
+                    StemMixExporter.export(context, files, target, mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled, sourceBpm, bpm, beatEnabled, beatStyle, beatLevel / 100f, performanceMode, performanceAmount / 100f, filterMode, filterDepth / 100f, echoMode, echoDepth / 100f, eqLowDb, eqMidDb, eqHighDb, compressorAmount, limiterCeilingDb, outputGainDb)
                     mixerStatus = "Mix WAV berhasil disimpan."
                 } catch (e: Exception) {
                     mixerStatus = "Ekspor mix gagal: ${e.message ?: "periksa ruang penyimpanan"}"
@@ -703,6 +706,54 @@ private fun RemixDashboard() {
                         colors = SwitchDefaults.colors(checkedThumbColor = Ink, checkedTrackColor = Gold)
                     )
                 }
+                Text("DJ MASTERING • DYNAMICS", color = Gold, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                Text("Compressor merapikan dinamika; limiter menjaga puncak; output gain mengatur level akhir.", color = Muted, fontSize = 10.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Compressor amount", color = Color.White, fontSize = 12.sp)
+                    Spacer(Modifier.weight(1f))
+                    Text("${compressorAmount.toInt()}%", color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+                Slider(
+                    enabled = mixerFiles != null,
+                    value = compressorAmount,
+                    onValueChange = { value ->
+                        compressorAmount = value
+                        mixerPlayer?.updateMastering(compressorAmount, limiterCeilingDb, outputGainDb)
+                    },
+                    valueRange = 0f..100f,
+                    colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold, inactiveTrackColor = Panel2)
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Limiter ceiling", color = Color.White, fontSize = 12.sp)
+                    Spacer(Modifier.weight(1f))
+                    Text("${limiterCeilingDb.toInt()} dBFS", color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+                Slider(
+                    enabled = mixerFiles != null && mixerLimiterEnabled,
+                    value = limiterCeilingDb,
+                    onValueChange = { value ->
+                        limiterCeilingDb = value
+                        mixerPlayer?.updateMastering(compressorAmount, limiterCeilingDb, outputGainDb)
+                    },
+                    valueRange = -6f..-1f,
+                    colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold, inactiveTrackColor = Panel2)
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Output gain", color = Color.White, fontSize = 12.sp)
+                    Spacer(Modifier.weight(1f))
+                    Text("${if (outputGainDb > 0f) "+" else ""}${outputGainDb.toInt()} dB", color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+                Slider(
+                    enabled = mixerFiles != null,
+                    value = outputGainDb,
+                    onValueChange = { value ->
+                        outputGainDb = value
+                        mixerPlayer?.updateMastering(compressorAmount, limiterCeilingDb, outputGainDb)
+                    },
+                    valueRange = -6f..6f,
+                    colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold, inactiveTrackColor = Panel2)
+                )
+                Text("Pemrosesan dinamika lokal. Ini bukan pengukuran LUFS terintegrasi atau mastering otomatis berbasis genre.", color = Muted, fontSize = 10.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
                         enabled = mixerFiles != null,
@@ -717,7 +768,7 @@ private fun RemixDashboard() {
                                     val files = mixerFiles ?: error("Stem belum tersedia.")
                                     val engine = StemMixerPlayer()
                                     mixerPlayer = engine
-                                    engine.start(files, mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled, sourceBpm, bpm, beatEnabled, beatStyle, beatLevel / 100f, performanceMode, performanceAmount / 100f, filterMode, filterDepth / 100f, echoMode, echoDepth / 100f, eqLowDb, eqMidDb, eqHighDb) {
+                                    engine.start(files, mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled, sourceBpm, bpm, beatEnabled, beatStyle, beatLevel / 100f, performanceMode, performanceAmount / 100f, filterMode, filterDepth / 100f, echoMode, echoDepth / 100f, eqLowDb, eqMidDb, eqHighDb, compressorAmount, limiterCeilingDb, outputGainDb) {
                                         Handler(Looper.getMainLooper()).post {
                                             mixerPlaying = false
                                             if (mixerStatus.startsWith("Memutar")) mixerStatus = "Preview selesai."
