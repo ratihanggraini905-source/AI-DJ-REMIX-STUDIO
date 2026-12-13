@@ -77,6 +77,10 @@ class AudioPcmDecoderTest {
 
             assertEquals(480L * 4L, target.length())
             assertTrue(target.length() > 0L)
+            val lastFrame = ByteBuffer.wrap(target.readBytes(), (480 - 1) * 4, 4)
+                .order(ByteOrder.LITTLE_ENDIAN)
+            assertEquals(1000.toShort(), lastFrame.short)
+            assertEquals((-1000).toShort(), lastFrame.short)
         } finally {
             source.delete()
             target.delete()
