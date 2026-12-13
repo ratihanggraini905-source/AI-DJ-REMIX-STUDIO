@@ -101,7 +101,22 @@ private fun RemixDashboard() {
             }
         }
     }
-    val stemZipPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { target ->
+    val stemMixExportPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/wav")) { target ->
+        val files = mixerFiles
+        if (target != null && files != null) {
+            scope.launch {
+                isExporting = true
+                mixerStatus = "Mengekspor hasil gabungan 4 stem…"
+                try {
+                    StemMixExporter.export(context, files, target, mixerVolumes, mixerMutes, mixerSolo)
+                    mixerStatus = "Mix WAV berhasil disimpan."
+                } catch (e: Exception) {
+                    mixerStatus = "Ekspor mix gagal: ${e.message ?: "periksa ruang penyimpanan"}"
+                } finally { isExporting = false }
+            }
+        }
+    }
+        val stemZipPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { target ->
         val source = songUri
         if (target != null && source != null) {
             separationProgress = 0
@@ -505,6 +520,16 @@ private fun RemixDashboard() {
                         },
                         modifier = Modifier.weight(1f)
                     ) { Text("RESET MIX", color = Gold) }
+                }
+                Button(
+                    enabled = mixerFiles != null && !isExporting,
+                    onClick = { stemMixExportPicker.launch("AI-DJ-${selectedGenre.replace(" ", "-")}-MIX.wav") },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Panel2, contentColor = Gold)
+                ) {
+                    Icon(Icons.Default.SaveAlt, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (isExporting) "EXPORTING MIX…" else "EXPORT CURRENT MIX TO WAV")
                 }
                 Text("Preview mixer lokal 44.1 kHz stereo. Geser volume, MUTE, dan SOLO saat audio berjalan untuk mendengar perubahan langsung.", color = Muted, fontSize = 10.sp)
             }
