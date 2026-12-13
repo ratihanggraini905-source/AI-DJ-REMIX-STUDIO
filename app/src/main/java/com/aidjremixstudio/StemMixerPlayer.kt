@@ -48,27 +48,19 @@ class StemMixerPlayer {
                 val shortsPerBlock = framesPerBlock * 2
                 val source = Array(4) { ShortArray(shortsPerBlock) }
                 val output = ShortArray(shortsPerBlock)
-                var done = false
-                while (!stopped.get() && !done) {
-                    var readFrames = Int.MAX_VALUE
+                var remainingFrames = files.minOf { it.length() / 4L }
+                while (!stopped.get() && remainingFrames > 0L) {
+                    val readFrames = minOf(framesPerBlock.toLong(), remainingFrames).toInt()
                     for (i in 0 until 4) {
-                        val bytes = ByteArray(shortsPerBlock * 2)
-                        val count = readers[i].read(bytes)
-                        if (count < 0) {
-                            readFrames = 0
-                            break
-                        }
-                        val usable = count / 4
-                        readFrames = minOf(readFrames, usable)
-                        for (j in 0 until usable * 2) {
+                        val bytes = ByteArray(readFrames * 4)
+                        readers[i].readFully(bytes)
+                        for (j in 0 until readFrames * 2) {
                             val lo = bytes[j * 2].toInt() and 0xff
                             val hi = bytes[j * 2 + 1].toInt()
                             source[i][j] = ((hi shl 8) or lo).toShort()
                         }
                     }
-                    if (readFrames <= 0) {
-                        done = true
-                    } else {
+                    {
                         val gains = volumes
                         val mutedNow = mutes
                         val soloNow = solo
@@ -87,10 +79,11 @@ class StemMixerPlayer {
                         val totalShorts = readFrames * 2
                         while (offset < totalShorts && !stopped.get()) {
                             val written = audioTrack.write(output, offset, totalShorts - offset)
-                            if (written <= 0) { done = true; break }
+                            if (written <= 0) break
                             offset += written
                         }
                     }
+                    remainingFrames -= readFrames
                 }
             } catch (_: Exception) {
                 // The UI owns status; stop and release safely on any device audio failure.
