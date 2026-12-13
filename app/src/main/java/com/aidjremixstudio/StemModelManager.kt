@@ -16,7 +16,7 @@ import java.security.MessageDigest
 /**
  * Downloads and verifies the SCNet ONNX model.
  * The model is stored locally; no audio is uploaded.
- * Model inference + STFT/ISTFT separation pipeline is a separate integration step.
+ * Includes an end-to-end synthetic waveform test for STFT/ONNX/iSTFT.
  */
 object StemModelManager {
     const val MODEL_BYTES = 52_271_228L
@@ -109,37 +109,29 @@ object StemModelManager {
                 "Nama output model tidak sesuai: stems_spec tidak ditemukan."
             }
 
-            // Deterministic non-zero spectral probe validates graph execution,
-            // output dimensions, and numerical stability.
-            val inputData = FloatArray(4 * 2049 * 338) { index ->
-                val phase = (index % 2049).toFloat() / 2049f
-                (kotlin.math.sin(index * 0.0017) * 0.03 +
-                    kotlin.math.cos(phase * 6.28318f) * 0.01).toFloat()
+            // End-to-end synthetic audio probe: waveform -> STFT -> ONNX -> iSTFT.
+            // This checks the integrated pipeline, not separation quality on real songs.
+            val segmentLength = ScNetSpectralProcessor.SEGMENT_SAMPLES
+            val left = FloatArray(segmentLength)
+            val right = FloatArray(segmentLength)
+            for (i in 0 until segmentLength) {
+                val time = i.toDouble() / ScNetSpectralProcessor.SAMPLE_RATE
+                left[i] = (0.06 * kotlin.math.sin(2.0 * Math.PI * 440.0 * time) +
+                    0.02 * kotlin.math.sin(2.0 * Math.PI * 880.0 * time)).toFloat()
+                right[i] = (0.05 * kotlin.math.sin(2.0 * Math.PI * 330.0 * time) +
+                    0.015 * kotlin.math.sin(2.0 * Math.PI * 660.0 * time)).toFloat()
             }
-            val input = OnnxTensor.createTensor(
-                env, FloatBuffer.wrap(inputData), longArrayOf(1, 4, 2049, 338)
-            )
-            try {
-                session.run(mapOf("mix_spec" to input)).use { result ->
-                    val output = result.get("stems_spec") as? OnnxTensor
-                        ?: error("Model tidak menghasilkan tensor stems_spec.")
-                    try {
-                        val shape = (output.info as TensorInfo).shape
-                        check(shape.contentEquals(longArrayOf(1, 4, 4, 2049, 338))) {
-                            "Bentuk output model tidak sesuai: ${shape.contentToString()}"
-                        }
-                        val values = output.floatBuffer
-                        var nonZero = 0
-                        while (values.hasRemaining()) {
-                            val value = values.get()
-                            check(value.isFinite()) { "Model menghasilkan nilai NaN atau tak hingga." }
-                            if (kotlin.math.abs(value) > 1e-8f) nonZero++
-                        }
-                        check(nonZero > 0) { "Keluaran inferensi kosong." }
-                    } finally { output.close() }
-                }
-            } finally { input.close() }
-            "Model SCNet lulus uji inferensi numerik ONNX. Pipeline STFT/ISTFT audio masih perlu diintegrasikan."
+            val probe = ScNetSpectralProcessor.runSegment(env, session, left, right)
+            check(probe.stems.size == 4 && probe.stems.all { it.size == 2 }) {
+                "Pipeline tidak menghasilkan empat stem stereo."
+            }
+            var totalEnergy = 0.0
+            for (stem in probe.stems) for (channel in stem) for (sample in channel) {
+                check(sample.isFinite()) { "Pipeline menghasilkan nilai NaN atau tak hingga." }
+                totalEnergy += sample.toDouble() * sample
+            }
+            check(totalEnergy > 1e-8) { "Hasil pipeline audio kosong." }
+            "Model SCNet dan pipeline STFT/ONNX/iSTFT lulus uji audio sintetis. Kualitas pemisahan lagu nyata tetap perlu diuji di perangkat."
         } finally {
             session.close()
             options.close()
