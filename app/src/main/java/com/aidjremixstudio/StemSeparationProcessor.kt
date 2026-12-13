@@ -22,7 +22,10 @@ import java.nio.ByteOrder
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.PI
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
  * Full-track, bounded-memory SCNet separation.
@@ -83,7 +86,7 @@ object StemSeparationProcessor {
             }
         }
 
-    private fun decodeToPcmFile(context: Context, uri: Uri): Decoded {
+    private suspend fun decodeToPcmFile(context: Context, uri: Uri): Decoded {
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
         val pcmFile = File.createTempFile("aidj_source_", ".pcm", context.cacheDir)
@@ -116,6 +119,7 @@ object StemSeparationProcessor {
             FileOutputStream(pcmFile).use { pcmOut ->
                 val info = MediaCodec.BufferInfo()
                 while (!outputDone) {
+                    currentCoroutineContext().ensureActive()
                     if (!inputDone) {
                         val inputIndex = codec.dequeueInputBuffer(10_000)
                         if (inputIndex >= 0) {
@@ -240,6 +244,12 @@ object StemSeparationProcessor {
         }
     }
 
+    /**
+     * Windowed-sinc resampler with anti-alias low-pass filtering.
+     * A 32-tap Hann-windowed kernel is used for both up- and down-sampling.
+     * Extra source context is read on both sides of each segment to avoid
+     * introducing filter discontinuities at chunk boundaries.
+     */
     private fun readResampledSegment(
         input: RandomAccessFile,
         decoded: Decoded,
@@ -247,9 +257,11 @@ object StemSeparationProcessor {
         targetLength: Int
     ): Pair<FloatArray, FloatArray> {
         val ratio = decoded.sampleRate.toDouble() / ScNetSpectralProcessor.SAMPLE_RATE
-        val sourceStart = (targetStart * ratio).toLong()
-        val needed = ceil(targetLength * ratio).toInt() + 2
-        val available = minOf(needed.toLong(), decoded.frames - sourceStart).coerceAtLeast(0L).toInt()
+        val radius = 16
+        val firstSourcePosition = targetStart * ratio
+        val sourceStart = (kotlin.math.floor(firstSourcePosition).toLong() - radius).coerceAtLeast(0L)
+        val sourceEndExclusive = ceil(firstSourcePosition + targetLength * ratio).toLong() + radius + 2L
+        val available = (minOf(sourceEndExclusive, decoded.frames) - sourceStart).coerceAtLeast(0L).toInt()
         val leftSource = FloatArray(available)
         val rightSource = FloatArray(available)
         if (available > 0) {
@@ -264,17 +276,38 @@ object StemSeparationProcessor {
                 rightSource[i] = r
             }
         }
+
         val outL = FloatArray(targetLength)
         val outR = FloatArray(targetLength)
-        val offset = targetStart * ratio - sourceStart
+        val cutoff = minOf(1.0, 1.0 / ratio) * 0.94
+        val firstPositionInBuffer = firstSourcePosition - sourceStart
         for (i in 0 until targetLength) {
-            val position = offset + i * ratio
-            val index = position.toInt()
-            if (index >= available) break
-            val next = minOf(index + 1, available - 1)
-            val fraction = (position - index).toFloat()
-            outL[i] = leftSource[index] + (leftSource[next] - leftSource[index]) * fraction
-            outR[i] = rightSource[index] + (rightSource[next] - rightSource[index]) * fraction
+            val position = firstPositionInBuffer + i * ratio
+            val center = kotlin.math.floor(position).toInt()
+            var sumWeight = 0.0
+            var sumL = 0.0
+            var sumR = 0.0
+            val from = center - radius + 1
+            val until = center + radius
+            for (sampleIndex in from..until) {
+                val distance = position - sampleIndex
+                val normalized = distance / radius
+                if (kotlin.math.abs(normalized) >= 1.0) continue
+                val window = 0.5 + 0.5 * cos(PI * normalized)
+                val x = cutoff * distance
+                val sinc = if (kotlin.math.abs(x) < 1e-9) 1.0 else sin(PI * x) / (PI * x)
+                val weight = cutoff * sinc * window
+                val localIndex = sampleIndex
+                if (localIndex in 0 until available) {
+                    sumL += leftSource[localIndex] * weight
+                    sumR += rightSource[localIndex] * weight
+                    sumWeight += weight
+                }
+            }
+            if (kotlin.math.abs(sumWeight) > 1e-9) {
+                outL[i] = (sumL / sumWeight).toFloat()
+                outR[i] = (sumR / sumWeight).toFloat()
+            }
         }
         return outL to outR
     }
