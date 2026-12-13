@@ -79,6 +79,7 @@ private fun RemixDashboard() {
     var position by remember { mutableIntStateOf(0) }
     var selectedMode by remember { mutableStateOf("AUTO REMIX") }
     var selectedGenre by remember { mutableStateOf("DJ Remix") }
+    var presetFeedback by remember { mutableStateOf("Pilih genre, lalu tekan Terapkan Preset Genre.") }
     var bpm by remember { mutableFloatStateOf(128f) }
     var sourceBpm by remember { mutableFloatStateOf(120f) }
     var isDetectingBpm by remember { mutableStateOf(false) }
@@ -553,6 +554,8 @@ private fun RemixDashboard() {
                         mixerPlayer?.updatePerformance(performanceMode, performanceAmount / 100f)
                         mixerPlayer?.updateMastering(compressorAmount, limiterCeilingDb, outputGainDb)
                         mixerStatus = "Preset ${profile.name} diterapkan. Sesuaikan kontrol manual bila diperlukan."
+                        presetFeedback = "✓ Preset ${profile.name} aktif • BPM ${profile.targetBpm.toInt()} • Beat ${if (profile.beatEnabled) "ON" else "OFF"} • EQ, filter, echo, dan mastering diperbarui."
+                        status = "Preset ${profile.name} berhasil diterapkan."
                     },
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
@@ -561,6 +564,7 @@ private fun RemixDashboard() {
                     Spacer(Modifier.width(8.dp))
                     Text("TERAPKAN PRESET GENRE")
                 }
+                Text(presetFeedback, color = Gold, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 Text("Preset mengatur beat sintetis, BPM target, level 4 stem, EQ, filter, efek, dan mastering. Ini bukan AI yang mengganti instrumen asli secara neural.", color = Muted, fontSize = 10.sp)
                 Text("ARRANGEMENT: " + DjArrangementTimeline.forGenre(selectedGenre).joinToString("  •  ") { it.name }, color = Gold, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                 Row(verticalAlignment = Alignment.CenterVertically) {
