@@ -28,11 +28,15 @@ object AudioRemixProcessor {
         source: Uri,
         destination: Uri,
         genre: String,
-        intensity: Int
+        intensity: Int,
+        outputSampleRate: Int = 44100
     ) = withContext(Dispatchers.IO) {
+        require(outputSampleRate in setOf(44100, 48000, 96000)) { "Unsupported output sample rate" }
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
         val pcmFile = File.createTempFile("aidj_pcm_", ".raw", context.cacheDir)
+        val stereoFile = File.createTempFile("aidj_stereo_", ".pcm", context.cacheDir)
+        val resampledFile = File.createTempFile("aidj_rate_", ".pcm", context.cacheDir)
         try {
             extractor.setDataSource(context, source, null)
             var track = -1
@@ -129,29 +133,61 @@ object AudioRemixProcessor {
 
             val pcmBytes = pcmFile.length()
             require(pcmBytes > 0) { "Decoded audio is empty or unsupported" }
+            if (channels == 1) {
+                FileInputStream(pcmFile).use { input ->
+                    FileOutputStream(stereoFile).use { output ->
+                        val block = ByteArray(8192)
+                        while (true) {
+                            val count = input.read(block)
+                            if (count < 0) break
+                            val evenCount = count - (count % 2)
+                            val stereo = ByteArray(evenCount * 2)
+                            var src = 0
+                            var dst = 0
+                            while (src < evenCount) {
+                                stereo[dst++] = block[src]
+                                stereo[dst++] = block[src + 1]
+                                stereo[dst++] = block[src]
+                                stereo[dst++] = block[src + 1]
+                                src += 2
+                            }
+                            output.write(stereo)
+                        }
+                    }
+                }
+            } else {
+                pcmFile.copyTo(stereoFile, overwrite = true)
+            }
+            val finalPcm = if (sampleRate == outputSampleRate) stereoFile else {
+                AudioPcmDecoder.resamplePcm16StereoFile(stereoFile, resampledFile, sampleRate, outputSampleRate)
+                resampledFile
+            }
+            val finalBytes = finalPcm.length()
+            require(finalBytes > 0L && finalBytes <= 0xffffffffL - 36L) { "WAV size is not supported." }
             val stream = context.contentResolver.openOutputStream(destination, "w")
                 ?: error("Cannot open destination file")
             BufferedOutputStream(stream).use { wav ->
-                val dataSize = pcmBytes.coerceAtMost(0xffffffffL).toInt()
                 wav.write("RIFF".toByteArray(Charsets.US_ASCII))
-                wav.write(le32(36L + pcmBytes))
+                wav.write(le32(36L + finalBytes))
                 wav.write("WAVEfmt ".toByteArray(Charsets.US_ASCII))
                 wav.write(le32(16))
                 wav.write(le16(1))
-                wav.write(le16(channels))
-                wav.write(le32(sampleRate.toLong()))
-                wav.write(le32(sampleRate.toLong() * channels * 2))
-                wav.write(le16(channels * 2))
+                wav.write(le16(2))
+                wav.write(le32(outputSampleRate.toLong()))
+                wav.write(le32(outputSampleRate.toLong() * 4L))
+                wav.write(le16(4))
                 wav.write(le16(16))
                 wav.write("data".toByteArray(Charsets.US_ASCII))
-                wav.write(le32(pcmBytes))
-                FileInputStream(pcmFile).use { input -> input.copyTo(wav) }
+                wav.write(le32(finalBytes))
+                FileInputStream(finalPcm).use { input -> input.copyTo(wav) }
             }
         } finally {
             try { codec?.stop() } catch (_: Exception) {}
             try { codec?.release() } catch (_: Exception) {}
             extractor.release()
             pcmFile.delete()
+            stereoFile.delete()
+            resampledFile.delete()
         }
     }
 
