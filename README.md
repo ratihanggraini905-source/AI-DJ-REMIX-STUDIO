@@ -16,7 +16,10 @@ Native Android project built from scratch with Kotlin and Jetpack Compose.
 - Offline WAV export of the current four-stem mix, respecting per-stem volume, mute, solo, master volume, and optional peak limiter.
 - Live master output volume and optional digital peak limiter applied to mixer playback and WAV export.
 - BPM ratio control for the four-stem mixer: user enters the original song BPM and selects target BPM; speed-resampling is applied to all stems during preview and WAV export.
-- Procedural DJ Beat Engine with Basic, Funkot, Breakbeat, and House patterns; synthesized kick, snare, and hi-hat follow target BPM in live preview and WAV export.\n- DJ Performance Effects: Beat Repeat, Stutter, and Beat Roll with adjustable depth; applied to the live four-stem mix and offline WAV export.
+- Procedural DJ Beat Engine with Basic, Funkot, Breakbeat, and House patterns; synthesized kick, snare, and hi-hat follow target BPM in live preview and WAV export.
+- DJ Performance Effects: Beat Repeat, Stutter, and Beat Roll with adjustable depth; applied to the live four-stem mix and offline WAV export.
+- DJ Filter & Transition Effects: Low-pass, high-pass, rhythmic filter sweep, fade-in, and fade-out with adjustable depth; applied to live playback and WAV export.
+- DJ Echo, Delay & Reverb: BPM-synchronised quarter/half/whole-note echo plus room/hall algorithmic reverb; adjustable depth and included in live playback and WAV export.
 - Cancellation checks during decoding and between model segments.
 
 ## Important limitations
