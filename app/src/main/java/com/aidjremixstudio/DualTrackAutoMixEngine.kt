@@ -35,8 +35,12 @@ object DualTrackAutoMixEngine {
         sampleRate: Int = 44100
     ) = withContext(Dispatchers.IO) {
         require(sampleRate in setOf(44100, 48000, 96000)) { "Sample rate output tidak didukung." }
-        require(trackA.exists() && trackA.length() >= BYTES_PER_FRAME) { "PCM lagu A tidak valid." }
-        require(trackB.exists() && trackB.length() >= BYTES_PER_FRAME) { "PCM lagu B tidak valid." }
+        require(trackA.exists() && trackA.length() >= BYTES_PER_FRAME && trackA.length() % BYTES_PER_FRAME == 0L) {
+            "PCM lagu A harus berupa stereo 16-bit lengkap."
+        }
+        require(trackB.exists() && trackB.length() >= BYTES_PER_FRAME && trackB.length() % BYTES_PER_FRAME == 0L) {
+            "PCM lagu B harus berupa stereo 16-bit lengkap."
+        }
         val target = targetBpm.coerceIn(70f, 180f)
         val aSpeed = (target / sourceBpmA.coerceIn(70f, 180f)).toDouble().coerceIn(0.5, 2.0)
         val bSpeed = (target / sourceBpmB.coerceIn(70f, 180f)).toDouble().coerceIn(0.5, 2.0)
