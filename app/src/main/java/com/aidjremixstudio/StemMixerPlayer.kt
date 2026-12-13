@@ -30,6 +30,9 @@ class StemMixerPlayer {
     @Volatile private var eqLowDb = 0f
     @Volatile private var eqMidDb = 0f
     @Volatile private var eqHighDb = 0f
+    @Volatile private var compressorAmount = 0f
+    @Volatile private var limiterCeilingDb = -1f
+    @Volatile private var outputGainDb = 0f
     private var track: AudioTrack? = null
     private var worker: Thread? = null
 
@@ -43,7 +46,7 @@ class StemMixerPlayer {
         this.targetTempo = targetBpm.coerceIn(70f, 180f)
     }
 
-    fun start(files: List<File>, volumeValues: List<Float>, muteValues: List<Boolean>, soloIndex: Int, masterVolume: Float = 0.90f, limiterEnabled: Boolean = true, sourceBpm: Float = 120f, targetBpm: Float = 120f, beatEnabled: Boolean = false, beatStyle: String = "Basic", beatLevel: Float = 0.55f, performanceMode: String = "Off", performanceAmount: Float = 0.75f, filterMode: String = "Off", filterDepth: Float = 0.65f, echoMode: String = "Off", echoDepth: Float = 0.35f, eqLowDb: Float = 0f, eqMidDb: Float = 0f, eqHighDb: Float = 0f, onFinished: () -> Unit) {
+    fun start(files: List<File>, volumeValues: List<Float>, muteValues: List<Boolean>, soloIndex: Int, masterVolume: Float = 0.90f, limiterEnabled: Boolean = true, sourceBpm: Float = 120f, targetBpm: Float = 120f, beatEnabled: Boolean = false, beatStyle: String = "Basic", beatLevel: Float = 0.55f, performanceMode: String = "Off", performanceAmount: Float = 0.75f, filterMode: String = "Off", filterDepth: Float = 0.65f, echoMode: String = "Off", echoDepth: Float = 0.35f, eqLowDb: Float = 0f, eqMidDb: Float = 0f, eqHighDb: Float = 0f, compressorAmount: Float = 0f, limiterCeilingDb: Float = -1f, outputGainDb: Float = 0f, onFinished: () -> Unit) {
         require(files.size == 4 && files.all { it.exists() && it.length() >= 4L }) { "Empat file stem belum lengkap." }
         updateMix(volumeValues, muteValues, soloIndex, masterVolume, limiterEnabled, sourceBpm, targetBpm)
         updateBeat(beatEnabled, beatStyle, beatLevel)
@@ -51,6 +54,7 @@ class StemMixerPlayer {
         updateFilter(filterMode, filterDepth)
         updateEcho(echoMode, echoDepth)
         updateEqualizer(eqLowDb, eqMidDb, eqHighDb)
+        updateMastering(compressorAmount, limiterCeilingDb, outputGainDb)
         stopped.set(false)
         val minBuffer = AudioTrack.getMinBufferSize(
             44100,
@@ -81,6 +85,8 @@ class StemMixerPlayer {
                 val echoRight = DjEchoEngine()
                 val eqLeft = DjEqualizerEngine()
                 val eqRight = DjEqualizerEngine()
+                val masteringLeft = DjMasteringEngine()
+                val masteringRight = DjMasteringEngine()
                 while (!stopped.get() && outputFrame < (sourceFrames / speedRatio).toLong()) {
                     val currentSpeed = speedRatio
                     val totalOutputFrames = (sourceFrames / currentSpeed).toLong()
@@ -127,8 +133,9 @@ class StemMixerPlayer {
                                 mixed = echo.process(mixed, 44100, targetTempo, echoMode, echoDepth)
                                 val eq = if (channel == 0) eqLeft else eqRight
                                 mixed = eq.process(mixed, 44100, eqLowDb, eqMidDb, eqHighDb)
-                                val mastered = mixed * masterNow
-                                val finalSample = if (limiterNow) mastered.coerceIn(-32700f, 32700f) else mastered.coerceIn(-32768f, 32767f)
+                                val mastering = if (channel == 0) masteringLeft else masteringRight
+                                val mastered = mastering.process(mixed * masterNow, 44100, this@StemMixerPlayer.compressorAmount, limiterNow, limiterCeilingDb, outputGainDb)
+                                val finalSample = mastered
                                 output[frame * 2 + channel] = finalSample.roundToInt().toShort()
                             }
                         }
@@ -178,6 +185,12 @@ class StemMixerPlayer {
         eqLowDb = lowDb.coerceIn(-12f, 12f)
         eqMidDb = midDb.coerceIn(-12f, 12f)
         eqHighDb = highDb.coerceIn(-12f, 12f)
+    }
+
+    fun updateMastering(compressor: Float, ceilingDb: Float, outputGain: Float) {
+        compressorAmount = compressor.coerceIn(0f, 100f)
+        limiterCeilingDb = ceilingDb.coerceIn(-6f, -1f)
+        outputGainDb = outputGain.coerceIn(-6f, 6f)
     }
 
     fun stop() {
