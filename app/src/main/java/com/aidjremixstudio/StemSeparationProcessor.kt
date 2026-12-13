@@ -33,8 +33,12 @@ object StemSeparationProcessor {
 
     private data class Decoded(val file: File, val sampleRate: Int, val channels: Int, val frames: Long)
 
-    suspend fun exportFullTrackZip(context: Context, source: Uri, destination: Uri) =
-        withContext(Dispatchers.IO) {
+    suspend fun exportFullTrackZip(
+        context: Context,
+        source: Uri,
+        destination: Uri,
+        onProgress: (Int) -> Unit = {}
+    ) = withContext(Dispatchers.IO) {
             val model = StemModelManager.modelFile(context)
             check(model.exists() && model.length() == StemModelManager.MODEL_BYTES) {
                 "Unduh dan periksa model SCNet terlebih dahulu."
@@ -49,7 +53,7 @@ object StemSeparationProcessor {
                 }
                 val session = env.createSession(model.absolutePath, options)
                 try {
-                    separateWholeTrack(decoded, stemFiles, env, session)
+                    separateWholeTrack(decoded, stemFiles, env, session, onProgress)
                     val output = context.contentResolver.openOutputStream(destination, "w")
                         ?: error("Tidak dapat membuka lokasi ekspor.")
                     ZipOutputStream(BufferedOutputStream(output)).use { zip ->
@@ -179,7 +183,8 @@ object StemSeparationProcessor {
         decoded: Decoded,
         stemFiles: Array<File>,
         env: OrtEnvironment,
-        session: OrtSession
+        session: OrtSession,
+        onProgress: (Int) -> Unit
     ) {
         val segment = ScNetSpectralProcessor.SEGMENT_SAMPLES
         val overlap = (ScNetSpectralProcessor.SAMPLE_RATE * OVERLAP_SECONDS).toInt()
@@ -223,6 +228,9 @@ object StemSeparationProcessor {
                         }
                     }
                     start += stride
+                    val percent = ((minOf(start, totalTargetFrames) * 100L) / totalTargetFrames).toInt()
+                    onProgress(percent.coerceIn(0, 100))
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 }
             } finally {
                 outputs.forEach { it.flush(); it.close() }
