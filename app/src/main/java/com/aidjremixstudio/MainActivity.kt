@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
@@ -69,6 +70,8 @@ private fun RemixDashboard() {
     var selectedGenre by remember { mutableStateOf("DJ Remix") }
     var bpm by remember { mutableFloatStateOf(128f) }
     var sourceBpm by remember { mutableFloatStateOf(120f) }
+    var isDetectingBpm by remember { mutableStateOf(false) }
+    var bpmDetectionStatus by remember { mutableStateOf("Belum mendeteksi BPM") }
     var intensity by remember { mutableFloatStateOf(65f) }
     var status by remember { mutableStateOf("Import a song to get started") }
     var isExporting by remember { mutableStateOf(false) }
@@ -509,6 +512,36 @@ private fun RemixDashboard() {
                     valueRange = 70f..180f,
                     colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold, inactiveTrackColor = Panel2)
                 )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        enabled = mixerFiles != null && !isDetectingBpm,
+                        onClick = {
+                            val drumStem = mixerFiles?.firstOrNull()
+                            if (drumStem == null) {
+                                bpmDetectionStatus = "Pisahkan lagu terlebih dahulu untuk mendeteksi BPM."
+                            } else {
+                                scope.launch(Dispatchers.Default) {
+                                    isDetectingBpm = true
+                                    bpmDetectionStatus = "Menganalisis ketukan dari stem drum…"
+                                    try {
+                                        val result = AutomaticBpmDetector.detect(drumStem)
+                                        sourceBpm = result.bpm
+                                        mixerPlayer?.updateMix(mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled, sourceBpm, bpm)
+                                        bpmDetectionStatus = "Perkiraan ${"$"}{result.bpm.toInt()} BPM • keyakinan ${"$"}{(result.confidence * 100).toInt()}%"
+                                    } catch (e: Exception) {
+                                        bpmDetectionStatus = "Deteksi gagal: ${"$"}{e.message ?: "coba lagu lain"}"
+                                    } finally {
+                                        isDetectingBpm = false
+                                    }
+                                }
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
+                    ) {
+                        Text(if (isDetectingBpm) "MENGANALISIS…" else "DETECT BPM")
+                    }
+                    Text(bpmDetectionStatus, color = Muted, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Target BPM", color = Color.White, fontSize = 12.sp)
                     Spacer(Modifier.weight(1f))
