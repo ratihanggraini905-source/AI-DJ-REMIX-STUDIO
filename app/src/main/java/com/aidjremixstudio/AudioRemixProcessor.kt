@@ -94,9 +94,12 @@ object AudioRemixProcessor {
                             val of = codec.outputFormat
                             if (of.containsKey(MediaFormat.KEY_SAMPLE_RATE)) sampleRate = of.getInteger(MediaFormat.KEY_SAMPLE_RATE)
                             if (of.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
-                                channels = of.getInteger(MediaFormat.KEY_CHANNEL_COUNT).coerceIn(1, 2)
-                                lowState = FloatArray(channels)
+                                channels = of.getInteger(MediaFormat.KEY_CHANNEL_COUNT).coerceAtLeast(1)
                             }
+                            if (of.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
+                                pcmEncoding = of.getInteger(MediaFormat.KEY_PCM_ENCODING)
+                            }
+                            lowState = FloatArray(2)
                         }
                         MediaCodec.INFO_TRY_AGAIN_LATER -> Unit
                         else -> if (outIndex >= 0) {
@@ -104,13 +107,13 @@ object AudioRemixProcessor {
                             if (info.size > 0) {
                                 buffer.position(info.offset)
                                 buffer.limit(info.offset + info.size)
-                                val pcm = ByteArray(info.size)
-                                buffer.get(pcm)
-                                // Android decoders normally emit signed 16-bit PCM.
-                                // Apply a gentle low-frequency shelf and soft limiter.
+                                val decoded = ByteArray(info.size)
+                                buffer.get(decoded)
+                                val pcm = AudioPcmDecoder.convertToStereoPcm16(decoded, channels, pcmEncoding)
+                                // Apply tonal shaping after channel layout has been normalized to stereo.
                                 var p = 0
-                                while (p + 1 < pcm.size) {
-                                    val channel = ((p / 2) % channels).coerceAtMost(lowState.lastIndex)
+                                while (p + 3 < pcm.size) {
+                                    val channel = (p / 2) % 2
                                     val raw = ((pcm[p].toInt() and 0xff) or (pcm[p + 1].toInt() shl 8)).toShort().toInt()
                                     val x = raw / 32768f
                                     lowState[channel] += 0.055f * (x - lowState[channel])
@@ -133,31 +136,7 @@ object AudioRemixProcessor {
 
             val pcmBytes = pcmFile.length()
             require(pcmBytes > 0) { "Decoded audio is empty or unsupported" }
-            if (channels == 1) {
-                FileInputStream(pcmFile).use { input ->
-                    FileOutputStream(stereoFile).use { output ->
-                        val block = ByteArray(8192)
-                        while (true) {
-                            val count = input.read(block)
-                            if (count < 0) break
-                            val evenCount = count - (count % 2)
-                            val stereo = ByteArray(evenCount * 2)
-                            var src = 0
-                            var dst = 0
-                            while (src < evenCount) {
-                                stereo[dst++] = block[src]
-                                stereo[dst++] = block[src + 1]
-                                stereo[dst++] = block[src]
-                                stereo[dst++] = block[src + 1]
-                                src += 2
-                            }
-                            output.write(stereo)
-                        }
-                    }
-                }
-            } else {
-                pcmFile.copyTo(stereoFile, overwrite = true)
-            }
+            pcmFile.copyTo(stereoFile, overwrite = true)
             val finalPcm = if (sampleRate == outputSampleRate) stereoFile else {
                 AudioPcmDecoder.resamplePcm16StereoFile(stereoFile, resampledFile, sampleRate, outputSampleRate)
                 resampledFile
