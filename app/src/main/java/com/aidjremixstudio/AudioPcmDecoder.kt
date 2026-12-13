@@ -134,6 +134,8 @@ object AudioPcmDecoder {
             android.media.AudioFormat.ENCODING_PCM_FLOAT -> input.float.coerceIn(-1f, 1f)
             else -> 0f
         }
+        fun toPcm16(value: Float): Short =
+            (value.coerceIn(-1f, 1f) * 32768f).toInt().coerceIn(-32768, 32767).toShort()
         repeat(frames) {
             var left = 0f; var right = 0f
             var leftCount = 0; var rightCount = 0
@@ -144,8 +146,8 @@ object AudioPcmDecoder {
             }
             left = if (leftCount > 0) left / leftCount else 0f
             right = if (rightCount > 0) right / rightCount else left
-            output.putShort((left.coerceIn(-1f, 1f) * 32767f).toInt().toShort())
-            output.putShort((right.coerceIn(-1f, 1f) * 32767f).toInt().toShort())
+            output.putShort(toPcm16(left))
+            output.putShort(toPcm16(right))
         }
         return output.array()
     }
