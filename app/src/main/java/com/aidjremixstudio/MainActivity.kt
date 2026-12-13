@@ -579,14 +579,13 @@ private fun RemixDashboard() {
                     Slider(value = intensity, onValueChange = { intensity = it }, valueRange = 0f..100f, colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold))
                     Text("Live preview effects: device EQ, bass boost and stereo virtualizer. Export processing and vocal separation are not included yet.", color = Muted, fontSize = 11.sp)
                 } else {
-                    Text("Auto AI arrangement is not implemented yet. Manual mode can render a tonal EQ/bass treatment to WAV; this does not separate vocals or create new instruments.", color = Muted, fontSize = 11.sp)
+                    Text("Auto Remix applies the selected genre profile and tonal processing, then renders a WAV file. Neural instrument replacement and automatic vocal/drum separation are separate features; use SCNet Stem Separation for 4-stem processing.", color = Muted, fontSize = 11.sp)
                 }
                 Button(
                     onClick = {
                         if (songUri == null) status = "Import a song before starting a remix"
                         else if (isExporting) status = "Export is already running"
-                        else if (selectedMode == "MANUAL REMIX") exportPicker.launch("AI-DJ-${selectedGenre.replace(" ", "-")}.wav")
-                        else status = "Auto AI genre conversion is not ready. Switch to Manual Remix to export current audio processing."
+                        else exportPicker.launch("AI-DJ-${selectedMode.replace(" ", "-")}-${selectedGenre.replace(" ", "-")}.wav")
                     },
                     modifier = Modifier.fillMaxWidth().height(52.dp),
                     shape = RoundedCornerShape(14.dp),
@@ -594,7 +593,7 @@ private fun RemixDashboard() {
                 ) {
                     Icon(if (selectedMode == "AUTO REMIX") Icons.Default.AutoAwesome else Icons.Default.SaveAlt, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text(if (isExporting) "EXPORTING…" else if (selectedMode == "AUTO REMIX") "AUTO REMIX NOT READY" else "PROCESS & EXPORT WAV", fontWeight = FontWeight.ExtraBold)
+                    Text(if (isExporting) "EXPORTING…" else if (selectedMode == "AUTO REMIX") "AUTO REMIX & EXPORT WAV" else "PROCESS & EXPORT WAV", fontWeight = FontWeight.ExtraBold)
                 }
             }
         }
