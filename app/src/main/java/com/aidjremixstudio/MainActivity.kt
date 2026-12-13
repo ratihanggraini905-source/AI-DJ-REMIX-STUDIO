@@ -70,6 +70,7 @@ private fun RemixDashboard() {
     var stemModelReady by remember { mutableStateOf(StemModelManager.isDownloaded(context)) }
     var modelBusy by remember { mutableStateOf(false) }
     var modelProgress by remember { mutableIntStateOf(0) }
+    var isSeparating by remember { mutableStateOf(false) }
     var modelStatus by remember { mutableStateOf(if (stemModelReady) "Model file found • verify runtime" else "AI stem model belum diunduh • 52 MB") }
     val scope = rememberCoroutineScope()
     val exportPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/wav")) { target ->
@@ -84,6 +85,21 @@ private fun RemixDashboard() {
                 } catch (e: Exception) {
                     status = "Export failed: ${e.message ?: "unsupported audio"}"
                 } finally { isExporting = false }
+            }
+        }
+    }
+    val stemZipPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { target ->
+        val source = songUri
+        if (target != null && source != null) {
+            scope.launch {
+                isSeparating = true
+                modelStatus = "Memisahkan segmen pertama lagu dengan SCNet…"
+                try {
+                    StemSeparationProcessor.exportFirstSegmentZip(context, source, target)
+                    modelStatus = "Berhasil: ZIP berisi 4 stem untuk segmen pertama 7,8 detik."
+                } catch (e: Exception) {
+                    modelStatus = "Pemisahan gagal: ${e.message ?: "format audio tidak didukung"}"
+                } finally { isSeparating = false }
             }
         }
     }
@@ -345,7 +361,20 @@ private fun RemixDashboard() {
                     Spacer(Modifier.width(8.dp))
                     Text(if (modelBusy) "MENYIAPKAN MODEL…" else if (stemModelReady) "PERIKSA MODEL AI" else "UNDUH MODEL AI (52 MB)")
                 }
-                Text("Ini baru tahap unduh dan pemeriksaan model. Pemisahan vokal/instrumen belum aktif sampai pipeline STFT dan inferensi disambungkan.", color = Muted, fontSize = 10.sp)
+                Button(
+                    enabled = songUri != null && stemModelReady && !modelBusy && !isSeparating,
+                    onClick = { stemZipPicker.launch("AI-DJ-SCNet-Stems-Preview.zip") },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Panel2, contentColor = Gold)
+                ) {
+                    Icon(Icons.Default.GraphicEq, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (isSeparating) "MEMISAHKAN AUDIO…" else "PISAHKAN 7,8 DETIK PERTAMA")
+                }
+                Text(
+                    "Uji integrasi awal: mengekspor vokal, drum, bass, dan instrumen lain untuk 7,8 detik pertama saja. Audio harus stereo/mono PCM hasil decode 44.1 kHz. Belum memproses seluruh lagu; segmen pendek diberi padding senyap.",
+                    color = Muted, fontSize = 10.sp
+                )
             }
         }
 
