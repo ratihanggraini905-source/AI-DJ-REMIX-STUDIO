@@ -46,7 +46,7 @@ class StemMixerPlayer {
         this.targetTempo = targetBpm.coerceIn(70f, 180f)
     }
 
-    fun start(files: List<File>, volumeValues: List<Float>, muteValues: List<Boolean>, soloIndex: Int, masterVolume: Float = 0.90f, limiterEnabled: Boolean = true, sourceBpm: Float = 120f, targetBpm: Float = 120f, beatEnabled: Boolean = false, beatStyle: String = "Basic", beatLevel: Float = 0.55f, performanceMode: String = "Off", performanceAmount: Float = 0.75f, filterMode: String = "Off", filterDepth: Float = 0.65f, echoMode: String = "Off", echoDepth: Float = 0.35f, eqLowDb: Float = 0f, eqMidDb: Float = 0f, eqHighDb: Float = 0f, compressorAmount: Float = 0f, limiterCeilingDb: Float = -1f, outputGainDb: Float = 0f, onFinished: () -> Unit) {
+    fun start(files: List<File>, volumeValues: List<Float>, muteValues: List<Boolean>, soloIndex: Int, masterVolume: Float = 0.90f, limiterEnabled: Boolean = true, sourceBpm: Float = 120f, targetBpm: Float = 120f, beatEnabled: Boolean = false, beatStyle: String = "Basic", beatLevel: Float = 0.55f, performanceMode: String = "Off", performanceAmount: Float = 0.75f, filterMode: String = "Off", filterDepth: Float = 0.65f, echoMode: String = "Off", echoDepth: Float = 0.35f, eqLowDb: Float = 0f, eqMidDb: Float = 0f, eqHighDb: Float = 0f, compressorAmount: Float = 0f, limiterCeilingDb: Float = -1f, outputGainDb: Float = 0f, arrangementGenre: String = "DJ Remix", onFinished: () -> Unit) {
         require(files.size == 4 && files.all { it.exists() && it.length() >= 4L }) { "Empat file stem belum lengkap." }
         updateMix(volumeValues, muteValues, soloIndex, masterVolume, limiterEnabled, sourceBpm, targetBpm)
         updateBeat(beatEnabled, beatStyle, beatLevel)
@@ -148,7 +148,7 @@ class StemMixerPlayer {
                                 mixed = eq.process(mixed, 44100, eqLowDb, eqMidDb, eqHighDb)
                                 val mastering = if (channel == 0) masteringLeft else masteringRight
                                 val mastered = mastering.process(mixed * masterNow, 44100, this@StemMixerPlayer.compressorAmount, limiterNow, limiterCeilingDb, outputGainDb)
-                                val transitionGain = DjAutoTransitionEngine.gainAt(outputFrame + frame, totalOutputFrames, 44100, targetTempo, "DJ Remix")
+                                val transitionGain = DjAutoTransitionEngine.gainAt(outputFrame + frame, totalOutputFrames, 44100, targetTempo, arrangementGenre)
                                 val finalSample = mastered * transitionGain
                                 output[frame * 2 + channel] = finalSample.roundToInt().toShort()
                             }
