@@ -94,6 +94,9 @@ private fun RemixDashboard() {
     var filterDepth by remember { mutableFloatStateOf(65f) }
     var echoMode by remember { mutableStateOf("Off") }
     var echoDepth by remember { mutableFloatStateOf(35f) }
+    var eqLowDb by remember { mutableFloatStateOf(0f) }
+    var eqMidDb by remember { mutableFloatStateOf(0f) }
+    var eqHighDb by remember { mutableFloatStateOf(0f) }
     var mixerStatus by remember { mutableStateOf("Pisahkan lagu untuk membuka mixer 4 stem.") }
     var mixerPlayer by remember { mutableStateOf<StemMixerPlayer?>(null) }
     var modelStatus by remember { mutableStateOf(if (stemModelReady) "Model file found • verify runtime" else "AI stem model belum diunduh • 52 MB") }
@@ -120,7 +123,7 @@ private fun RemixDashboard() {
                 isExporting = true
                 mixerStatus = "Mengekspor hasil gabungan 4 stem…"
                 try {
-                    StemMixExporter.export(context, files, target, mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled, sourceBpm, bpm, beatEnabled, beatStyle, beatLevel / 100f, performanceMode, performanceAmount / 100f, filterMode, filterDepth / 100f, echoMode, echoDepth / 100f)
+                    StemMixExporter.export(context, files, target, mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled, sourceBpm, bpm, beatEnabled, beatStyle, beatLevel / 100f, performanceMode, performanceAmount / 100f, filterMode, filterDepth / 100f, echoMode, echoDepth / 100f, eqLowDb, eqMidDb, eqHighDb)
                     mixerStatus = "Mix WAV berhasil disimpan."
                 } catch (e: Exception) {
                     mixerStatus = "Ekspor mix gagal: ${e.message ?: "periksa ruang penyimpanan"}"
@@ -621,6 +624,55 @@ private fun RemixDashboard() {
                     colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold, inactiveTrackColor = Panel2)
                 )
                 Text("Echo 1/4 = 1 ketukan, 1/2 = 2 ketukan, 1/1 = 4 ketukan. Reverb Room dan Hall memakai gema pendek berulang untuk simulasi ruang.", color = Muted, fontSize = 10.sp)
+                Text("DJ 3-BAND EQUALIZER", color = Gold, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                Text("Atur karakter tonal Low, Mid, dan High. Berlaku langsung pada preview mixer dan WAV export.", color = Muted, fontSize = 10.sp)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("LOW • 180 Hz", color = Color.White, fontSize = 12.sp)
+                    Spacer(Modifier.weight(1f))
+                    Text("${if (eqLowDb > 0f) "+" else ""}${eqLowDb.toInt()} dB", color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+                Slider(
+                    enabled = mixerFiles != null,
+                    value = eqLowDb,
+                    onValueChange = { value ->
+                        eqLowDb = value
+                        mixerPlayer?.updateEqualizer(eqLowDb, eqMidDb, eqHighDb)
+                    },
+                    valueRange = -12f..12f,
+                    colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold, inactiveTrackColor = Panel2)
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("MID • 3.2 kHz", color = Color.White, fontSize = 12.sp)
+                    Spacer(Modifier.weight(1f))
+                    Text("${if (eqMidDb > 0f) "+" else ""}${eqMidDb.toInt()} dB", color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+                Slider(
+                    enabled = mixerFiles != null,
+                    value = eqMidDb,
+                    onValueChange = { value ->
+                        eqMidDb = value
+                        mixerPlayer?.updateEqualizer(eqLowDb, eqMidDb, eqHighDb)
+                    },
+                    valueRange = -12f..12f,
+                    colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold, inactiveTrackColor = Panel2)
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("HIGH • Air", color = Color.White, fontSize = 12.sp)
+                    Spacer(Modifier.weight(1f))
+                    Text("${if (eqHighDb > 0f) "+" else ""}${eqHighDb.toInt()} dB", color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+                Slider(
+                    enabled = mixerFiles != null,
+                    value = eqHighDb,
+                    onValueChange = { value ->
+                        eqHighDb = value
+                        mixerPlayer?.updateEqualizer(eqLowDb, eqMidDb, eqHighDb)
+                    },
+                    valueRange = -12f..12f,
+                    colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold, inactiveTrackColor = Panel2)
+                )
+                Text("Range ±12 dB. Ini equalizer 3-band sederhana; bukan EQ parametrik multi-band studio.", color = Muted, fontSize = 10.sp)
+
                 Text("MASTER OUTPUT", color = Gold, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Master volume", color = Color.White, fontSize = 12.sp)
@@ -665,7 +717,7 @@ private fun RemixDashboard() {
                                     val files = mixerFiles ?: error("Stem belum tersedia.")
                                     val engine = StemMixerPlayer()
                                     mixerPlayer = engine
-                                    engine.start(files, mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled, sourceBpm, bpm, beatEnabled, beatStyle, beatLevel / 100f, performanceMode, performanceAmount / 100f, filterMode, filterDepth / 100f, echoMode, echoDepth / 100f) {
+                                    engine.start(files, mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled, sourceBpm, bpm, beatEnabled, beatStyle, beatLevel / 100f, performanceMode, performanceAmount / 100f, filterMode, filterDepth / 100f, echoMode, echoDepth / 100f, eqLowDb, eqMidDb, eqHighDb) {
                                         Handler(Looper.getMainLooper()).post {
                                             mixerPlaying = false
                                             if (mixerStatus.startsWith("Memutar")) mixerStatus = "Preview selesai."
