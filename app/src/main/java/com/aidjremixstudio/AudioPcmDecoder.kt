@@ -37,7 +37,8 @@ object AudioPcmDecoder {
             var inputDone = false
             var outputDone = false
             var sampleRate = sourceFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
-            var channels = sourceFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT).coerceIn(1, 2)
+            var channels = sourceFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT).coerceAtLeast(1)
+            var pcmEncoding = android.media.AudioFormat.ENCODING_PCM_16BIT
             RandomAccessFile(nativePcm, "rw").use { out ->
                 out.setLength(0L)
                 val info = MediaCodec.BufferInfo()
@@ -61,9 +62,15 @@ object AudioPcmDecoder {
                         MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                             val format = codec.outputFormat
                             if (format.containsKey(MediaFormat.KEY_SAMPLE_RATE)) sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
-                            if (format.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT).coerceIn(1, 2)
-                            val encoding = if (format.containsKey(MediaFormat.KEY_PCM_ENCODING)) format.getInteger(MediaFormat.KEY_PCM_ENCODING) else android.media.AudioFormat.ENCODING_PCM_16BIT
-                            require(encoding == android.media.AudioFormat.ENCODING_PCM_16BIT) { "Decoder mengeluarkan PCM bukan 16-bit." }
+                            if (format.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT).coerceAtLeast(1)
+                            if (format.containsKey(MediaFormat.KEY_PCM_ENCODING)) pcmEncoding = format.getInteger(MediaFormat.KEY_PCM_ENCODING)
+                            require(pcmEncoding in setOf(
+                                android.media.AudioFormat.ENCODING_PCM_8BIT,
+                                android.media.AudioFormat.ENCODING_PCM_16BIT,
+                                android.media.AudioFormat.ENCODING_PCM_24BIT_PACKED,
+                                android.media.AudioFormat.ENCODING_PCM_32BIT,
+                                android.media.AudioFormat.ENCODING_PCM_FLOAT
+                            )) { "Format PCM decoder belum didukung: $pcmEncoding" }
                         }
                         MediaCodec.INFO_TRY_AGAIN_LATER -> Unit
                         else -> if (outputIndex >= 0) {
@@ -73,15 +80,7 @@ object AudioPcmDecoder {
                                 buffer.limit(info.offset + info.size)
                                 val data = ByteArray(info.size)
                                 buffer.get(data)
-                                val input = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
-                                val output = ByteBuffer.allocate((data.size / (channels * 2)) * 4).order(ByteOrder.LITTLE_ENDIAN)
-                                while (input.remaining() >= channels * 2) {
-                                    val left = input.short
-                                    val right = if (channels == 2) input.short else left
-                                    output.putShort(left)
-                                    output.putShort(right)
-                                }
-                                out.write(output.array(), 0, output.position())
+                                out.write(convertToStereoPcm16(data, channels, pcmEncoding))
                             }
                             outputDone = (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
                             codec.releaseOutputBuffer(outputIndex, false)
@@ -102,6 +101,49 @@ object AudioPcmDecoder {
             extractor.release()
             nativePcm.delete()
         }
+    }
+
+    /** Converts PCM 8/16/24/32-bit integer or float and any channel count to stereo PCM16. */
+    private fun convertToStereoPcm16(data: ByteArray, channels: Int, encoding: Int): ByteArray {
+        val bytesPerSample = when (encoding) {
+            android.media.AudioFormat.ENCODING_PCM_8BIT -> 1
+            android.media.AudioFormat.ENCODING_PCM_16BIT -> 2
+            android.media.AudioFormat.ENCODING_PCM_24BIT_PACKED -> 3
+            android.media.AudioFormat.ENCODING_PCM_32BIT,
+            android.media.AudioFormat.ENCODING_PCM_FLOAT -> 4
+            else -> error("Format PCM tidak didukung: $encoding")
+        }
+        val frames = data.size / (channels * bytesPerSample)
+        val input = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
+        val output = ByteBuffer.allocate(frames * 4).order(ByteOrder.LITTLE_ENDIAN)
+        fun readSample(): Float = when (encoding) {
+            android.media.AudioFormat.ENCODING_PCM_8BIT -> ((input.get().toInt() and 0xFF) - 128) / 128f
+            android.media.AudioFormat.ENCODING_PCM_16BIT -> input.short / 32768f
+            android.media.AudioFormat.ENCODING_PCM_24BIT_PACKED -> {
+                val b0 = input.get().toInt() and 0xFF
+                val b1 = input.get().toInt() and 0xFF
+                val b2 = input.get().toInt()
+                val value = (b2 shl 16) or (b1 shl 8) or b0
+                (if (value and 0x800000 != 0) value or -0x1000000 else value) / 8388608f
+            }
+            android.media.AudioFormat.ENCODING_PCM_32BIT -> (input.int / 2147483648.0).toFloat()
+            android.media.AudioFormat.ENCODING_PCM_FLOAT -> input.float.coerceIn(-1f, 1f)
+            else -> 0f
+        }
+        repeat(frames) {
+            var left = 0f; var right = 0f
+            var leftCount = 0; var rightCount = 0
+            repeat(channels) { channel ->
+                val value = readSample()
+                if (channel % 2 == 0) { left += value; leftCount++ }
+                else { right += value; rightCount++ }
+            }
+            left = if (leftCount > 0) left / leftCount else 0f
+            right = if (rightCount > 0) right / rightCount else left
+            output.putShort((left.coerceIn(-1f, 1f) * 32767f).toInt().toShort())
+            output.putShort((right.coerceIn(-1f, 1f) * 32767f).toInt().toShort())
+        }
+        return output.array()
     }
 
     private fun resample(source: File, destination: File, sourceRate: Int, targetRate: Int) {
