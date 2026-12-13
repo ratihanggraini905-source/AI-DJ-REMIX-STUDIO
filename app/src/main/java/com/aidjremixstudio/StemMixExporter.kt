@@ -37,7 +37,7 @@ object StemMixExporter {
             try {
                 val framesPerBlock = 4096
                 val samplesPerBlock = framesPerBlock * 2
-                val source = Array(4) { ShortArray(samplesPerBlock * 2 + 4) }
+                val source = Array(4) { ShortArray(samplesPerBlock * 3 + 8) }
                 val bytes = ByteArray(samplesPerBlock * 2)
                 val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
                 var outputFrame = 0L
