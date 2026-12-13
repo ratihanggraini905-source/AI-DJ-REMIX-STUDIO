@@ -41,6 +41,30 @@ class AudioPcmDecoderTest {
     }
 
     @Test
+    fun incompletePcmFrameIsRejected() {
+        try {
+            AudioPcmDecoder.convertToStereoPcm16(
+                byteArrayOf(1, 2, 3), 2, AudioFormat.ENCODING_PCM_16BIT
+            )
+            throw AssertionError("Expected incomplete PCM frame to be rejected")
+        } catch (_: IllegalArgumentException) {
+            // Expected: stereo PCM16 requires four bytes per frame.
+        }
+    }
+
+    @Test
+    fun floatPcmIsConvertedToStereoPcm16() {
+        val input = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN)
+            .putFloat(0.5f).putFloat(-0.5f).array()
+        val output = AudioPcmDecoder.convertToStereoPcm16(
+            input, 2, AudioFormat.ENCODING_PCM_FLOAT
+        )
+        val samples = ByteBuffer.wrap(output).order(ByteOrder.LITTLE_ENDIAN)
+        assertEquals(16383.toShort(), samples.short)
+        assertEquals((-16383).toShort(), samples.short)
+    }
+
+    @Test
     fun resamplerWritesExpectedFrameCountFor48Khz() {
         val source = File.createTempFile("dj_pcm_test_", ".pcm")
         val target = File.createTempFile("dj_pcm_out_", ".pcm")
