@@ -16,20 +16,22 @@ class StemMixerPlayer {
     @Volatile private var solo = -1
     @Volatile private var masterVolume = 0.90f
     @Volatile private var limiterEnabled = true
+    @Volatile private var speedRatio = 1.0
     private var track: AudioTrack? = null
     private var worker: Thread? = null
 
-    fun updateMix(volumeValues: List<Float>, muteValues: List<Boolean>, soloIndex: Int, masterVolume: Float = 0.90f, limiterEnabled: Boolean = true) {
+    fun updateMix(volumeValues: List<Float>, muteValues: List<Boolean>, soloIndex: Int, masterVolume: Float = 0.90f, limiterEnabled: Boolean = true, sourceBpm: Float = 120f, targetBpm: Float = 120f) {
         volumes = FloatArray(4) { volumeValues.getOrElse(it) { 0f }.coerceIn(0f, 1f) }
         mutes = BooleanArray(4) { muteValues.getOrElse(it) { false } }
         solo = soloIndex
         this.masterVolume = masterVolume.coerceIn(0f, 1f)
         this.limiterEnabled = limiterEnabled
+        this.speedRatio = targetBpm.coerceIn(70f, 180f).toDouble() / sourceBpm.coerceIn(70f, 180f).toDouble()
     }
 
-    fun start(files: List<File>, volumeValues: List<Float>, muteValues: List<Boolean>, soloIndex: Int, masterVolume: Float = 0.90f, limiterEnabled: Boolean = true, onFinished: () -> Unit) {
+    fun start(files: List<File>, volumeValues: List<Float>, muteValues: List<Boolean>, soloIndex: Int, masterVolume: Float = 0.90f, limiterEnabled: Boolean = true, sourceBpm: Float = 120f, targetBpm: Float = 120f, onFinished: () -> Unit) {
         require(files.size == 4 && files.all { it.exists() && it.length() >= 4L }) { "Empat file stem belum lengkap." }
-        updateMix(volumeValues, muteValues, soloIndex, masterVolume, limiterEnabled)
+        updateMix(volumeValues, muteValues, soloIndex, masterVolume, limiterEnabled, sourceBpm, targetBpm)
         stopped.set(false)
         val minBuffer = AudioTrack.getMinBufferSize(
             44100,
@@ -52,13 +54,20 @@ class StemMixerPlayer {
                 val shortsPerBlock = framesPerBlock * 2
                 val source = Array(4) { ShortArray(shortsPerBlock) }
                 val output = ShortArray(shortsPerBlock)
-                var remainingFrames = files.minOf { it.length() / 4L }
-                while (!stopped.get() && remainingFrames > 0L) {
-                    val readFrames = minOf(framesPerBlock.toLong(), remainingFrames).toInt()
+                val sourceFrames = files.minOf { it.length() / 4L }
+                var outputFrame = 0L
+                while (!stopped.get() && outputFrame < (sourceFrames / speedRatio).toLong()) {
+                    val currentSpeed = speedRatio
+                    val totalOutputFrames = (sourceFrames / currentSpeed).toLong()
+                    val readFrames = minOf(framesPerBlock.toLong(), totalOutputFrames - outputFrame).toInt()
+                    val sourceStart = (outputFrame * currentSpeed).toLong()
+                    val sourceEnd = minOf(sourceFrames, kotlin.math.ceil((outputFrame + readFrames) * currentSpeed).toLong() + 1L)
+                    val sourceCount = (sourceEnd - sourceStart).coerceAtLeast(0L).toInt()
                     for (i in 0 until 4) {
-                        val bytes = ByteArray(readFrames * 4)
+                        val bytes = ByteArray(sourceCount * 4)
+                        readers[i].seek(sourceStart * 4L)
                         readers[i].readFully(bytes)
-                        for (j in 0 until readFrames * 2) {
+                        for (j in 0 until sourceCount * 2) {
                             val lo = bytes[j * 2].toInt() and 0xff
                             val hi = bytes[j * 2 + 1].toInt()
                             source[i][j] = ((hi shl 8) or lo).toShort()
@@ -70,11 +79,17 @@ class StemMixerPlayer {
                         val masterNow = masterVolume
                         val limiterNow = limiterEnabled
                         for (frame in 0 until readFrames) {
+                            val sourcePosition = (outputFrame + frame) * currentSpeed - sourceStart
+                            val sourceIndex = sourcePosition.toInt().coerceIn(0, (sourceCount - 1).coerceAtLeast(0))
+                            val fraction = (sourcePosition - sourceIndex).toFloat()
+                            val nextIndex = (sourceIndex + 1).coerceAtMost((sourceCount - 1).coerceAtLeast(0))
                             for (channel in 0..1) {
                                 var mixed = 0f
                                 for (stem in 0 until 4) {
                                     if (!mutedNow[stem] && (soloNow < 0 || soloNow == stem)) {
-                                        mixed += source[stem][frame * 2 + channel] * gains[stem]
+                                        val a = source[stem][sourceIndex * 2 + channel].toFloat()
+                                        val b = source[stem][nextIndex * 2 + channel].toFloat()
+                                        mixed += (a + (b - a) * fraction) * gains[stem]
                                     }
                                 }
                                 val mastered = mixed * masterNow
@@ -89,7 +104,7 @@ class StemMixerPlayer {
                             if (written <= 0) break
                             offset += written
                         }
-                    remainingFrames -= readFrames
+                    outputFrame += readFrames
                 }
             } catch (_: Exception) {
                 // The UI owns status; stop and release safely on any device audio failure.
