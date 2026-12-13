@@ -59,7 +59,9 @@ class StemMixerPlayer {
                 while (!stopped.get() && outputFrame < (sourceFrames / speedRatio).toLong()) {
                     val currentSpeed = speedRatio
                     val totalOutputFrames = (sourceFrames / currentSpeed).toLong()
-                    val readFrames = minOf(framesPerBlock.toLong(), totalOutputFrames - outputFrame).toInt()
+                    val remainingOutputFrames = totalOutputFrames - outputFrame
+                    if (remainingOutputFrames <= 0L) break
+                    val readFrames = minOf(framesPerBlock.toLong(), remainingOutputFrames).toInt()
                     val sourceStart = (outputFrame * currentSpeed).toLong()
                     val sourceEnd = minOf(sourceFrames, kotlin.math.ceil((outputFrame + readFrames) * currentSpeed).toLong() + 1L)
                     val sourceCount = (sourceEnd - sourceStart).coerceAtLeast(0L).toInt()
