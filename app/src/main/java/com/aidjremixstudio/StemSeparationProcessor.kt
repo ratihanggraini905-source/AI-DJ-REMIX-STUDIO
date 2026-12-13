@@ -179,7 +179,7 @@ object StemSeparationProcessor {
         }
     }
 
-    private fun separateWholeTrack(
+    private suspend fun separateWholeTrack(
         decoded: Decoded,
         stemFiles: Array<File>,
         env: OrtEnvironment,
