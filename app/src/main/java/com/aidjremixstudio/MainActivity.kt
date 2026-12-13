@@ -161,7 +161,7 @@ private fun RemixDashboard() {
                 isExporting = true
                 status = "Processing audio and exporting WAV…"
                 try {
-                    AudioRemixProcessor.exportWav(context, source, target, selectedGenre, intensity.toInt())
+                    AudioRemixProcessor.exportWav(context, source, target, selectedGenre, intensity.toInt(), outputSampleRate)
                     status = "WAV export complete. Saved to the selected location."
                 } catch (e: Exception) {
                     status = "Export failed: ${e.message ?: "unsupported audio"}"
