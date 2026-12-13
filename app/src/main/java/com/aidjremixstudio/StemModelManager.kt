@@ -109,13 +109,15 @@ object StemModelManager {
                 "Nama output model tidak sesuai: stems_spec tidak ditemukan."
             }
 
-            // Run a real zero-signal inference smoke test. This validates that
-            // ONNX Runtime can execute the graph, not merely open the file.
-            val inputData = FloatArray(4 * 2049 * 338)
+            // Deterministic non-zero spectral probe validates graph execution,
+            // output dimensions, and numerical stability.
+            val inputData = FloatArray(4 * 2049 * 338) { index ->
+                val phase = (index % 2049).toFloat() / 2049f
+                (kotlin.math.sin(index * 0.0017) * 0.03 +
+                    kotlin.math.cos(phase * 6.28318f) * 0.01).toFloat()
+            }
             val input = OnnxTensor.createTensor(
-                env,
-                FloatBuffer.wrap(inputData),
-                longArrayOf(1, 4, 2049, 338)
+                env, FloatBuffer.wrap(inputData), longArrayOf(1, 4, 2049, 338)
             )
             try {
                 session.run(mapOf("mix_spec" to input)).use { result ->
@@ -126,14 +128,18 @@ object StemModelManager {
                         check(shape.contentEquals(longArrayOf(1, 4, 4, 2049, 338))) {
                             "Bentuk output model tidak sesuai: ${shape.contentToString()}"
                         }
-                    } finally {
-                        output.close()
-                    }
+                        val values = output.floatBuffer
+                        var nonZero = 0
+                        while (values.hasRemaining()) {
+                            val value = values.get()
+                            check(value.isFinite()) { "Model menghasilkan nilai NaN atau tak hingga." }
+                            if (kotlin.math.abs(value) > 1e-8f) nonZero++
+                        }
+                        check(nonZero > 0) { "Keluaran inferensi kosong." }
+                    } finally { output.close() }
                 }
-            } finally {
-                input.close()
-            }
-            "Model SCNet berhasil dimuat dan uji inferensi ONNX berhasil. Pipeline pemisahan audio belum terhubung."
+            } finally { input.close() }
+            "Model SCNet lulus uji inferensi numerik ONNX. Pipeline STFT/ISTFT audio masih perlu diintegrasikan."
         } finally {
             session.close()
             options.close()
