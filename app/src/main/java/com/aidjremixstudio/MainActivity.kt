@@ -444,6 +444,8 @@ private fun RemixDashboard() {
                                         val engine = withContext(Dispatchers.IO) {
                                             LiveDualTrackPlayer(context, first, second).also { it.prepare() }
                                         }
+                                        try { if (player.isPlaying) player.pause() } catch (_: Exception) {}
+                                        isPlaying = false
                                         engine.applyCrossfade(liveDjCrossfade)
                                         engine.play()
                                         liveDjPlayer = engine
