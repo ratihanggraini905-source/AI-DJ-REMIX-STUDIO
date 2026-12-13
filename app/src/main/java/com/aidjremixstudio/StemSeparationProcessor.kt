@@ -39,6 +39,11 @@ object StemSeparationProcessor {
 
     private data class Decoded(val file: File, val sampleRate: Int, val channels: Int, val frames: Long)
 
+    fun mixerStemFiles(context: Context): List<File> {
+        val dir = File(context.filesDir, "stem_mixer")
+        return listOf("drums.pcm", "bass.pcm", "other-instruments.pcm", "vocals.pcm").map { File(dir, it) }
+    }
+
     suspend fun exportFullTrackZip(
         context: Context,
         source: Uri,
@@ -60,6 +65,12 @@ object StemSeparationProcessor {
                 val session = env.createSession(model.absolutePath, options)
                 try {
                     separateWholeTrack(decoded, stemFiles, env, session, onProgress)
+                    // Keep a local copy for the four-channel mixer after ZIP export.
+                    val mixerDir = File(context.filesDir, "stem_mixer").apply { mkdirs() }
+                    names.forEachIndexed { index, name ->
+                        stemFiles[index].copyTo(File(mixerDir, name.removeSuffix(".wav") + ".pcm"), overwrite = true)
+                    }
+                    File(mixerDir, "duration_frames.txt").writeText(decoded.frames.toString())
                     val output = context.contentResolver.openOutputStream(destination, "w")
                         ?: error("Tidak dapat membuka lokasi ekspor.")
                     ZipOutputStream(BufferedOutputStream(output)).use { zip ->
