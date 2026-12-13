@@ -57,8 +57,9 @@ object AudioRemixProcessor {
             var inputDone = false
             var outputDone = false
             var sampleRate = if (format.containsKey(MediaFormat.KEY_SAMPLE_RATE)) format.getInteger(MediaFormat.KEY_SAMPLE_RATE) else 44100
-            var channels = if (format.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) format.getInteger(MediaFormat.KEY_CHANNEL_COUNT) else 2
-            var lowState = FloatArray(channels.coerceIn(1, 2))
+            var channels = if (format.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) format.getInteger(MediaFormat.KEY_CHANNEL_COUNT).coerceAtLeast(1) else 2
+            var pcmEncoding = android.media.AudioFormat.ENCODING_PCM_16BIT
+            var lowState = FloatArray(2)
             val strength = intensity.coerceIn(0, 100) / 100f
             val bass = when (genre) {
                 "Slow Bass", "House", "Techno", "Trance", "Funkot", "Breakbeat", "DJ Remix", "EDM" -> 0.32f
@@ -93,7 +94,6 @@ object AudioRemixProcessor {
                         MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                             val of = codec.outputFormat
                             if (of.containsKey(MediaFormat.KEY_SAMPLE_RATE)) sampleRate = of.getInteger(MediaFormat.KEY_SAMPLE_RATE)
-                            if (of.containsKey(MediaFormat.KEY_PCM_ENCODING)) pcmEncoding = of.getInteger(MediaFormat.KEY_PCM_ENCODING)
                             if (of.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
                                 channels = of.getInteger(MediaFormat.KEY_CHANNEL_COUNT).coerceAtLeast(1)
                             }
