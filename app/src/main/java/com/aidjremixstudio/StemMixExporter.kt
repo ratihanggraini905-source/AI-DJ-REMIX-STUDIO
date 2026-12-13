@@ -37,7 +37,8 @@ object StemMixExporter {
         eqHighDb: Float = 0f,
         compressorAmount: Float = 0f,
         limiterCeilingDb: Float = -1f,
-        outputGainDb: Float = 0f
+        outputGainDb: Float = 0f,
+        arrangementGenre: String = "DJ Remix"
     ) = withContext(Dispatchers.IO) {
         require(files.size == 4 && files.all { it.exists() && it.length() >= 4L }) { "Empat stem belum tersedia." }
         val originalFrames = files.minOf { it.length() / 4L }
@@ -95,6 +96,8 @@ object StemMixExporter {
                     }
                     buffer.clear()
                     for (frame in 0 until blockFrames) {
+                        val progress = ((outputFrame + frame).toFloat() / frames.toFloat()).coerceIn(0f, 1f)
+                        val section = DjArrangementTimeline.at(progress, arrangementGenre)
                         val sourcePosition = (outputFrame + frame) - sourceStart
                         val sourceIndex = sourcePosition.toInt().coerceIn(0, (sourceFramesNeeded - 1).coerceAtLeast(0))
                         val fraction = (sourcePosition - sourceIndex).toFloat()
@@ -108,7 +111,7 @@ object StemMixExporter {
                                     mixed += (a + (b - a) * fraction) * gains[stem]
                                 }
                             }
-                            if (beatEnabled) mixed += DjBeatEngine.sample(outputFrame + frame, 44100, targetBpm, beatStyle) * beatLevel.coerceIn(0f, 1f) * 32767f
+                            if (beatEnabled) mixed += DjBeatEngine.sample(outputFrame + frame, 44100, targetBpm, beatStyle) * (beatLevel.coerceIn(0f, 1f) * section.beatMultiplier) * 32767f
                             mixed = DjBeatEngine.applyPerformance(mixed, outputFrame + frame, 44100, targetBpm, performanceMode, performanceAmount)
                             val filter = if (channel == 0) filterLeft else filterRight
                             mixed = filter.process(mixed, outputFrame + frame, frames, 44100, targetBpm, filterMode, filterDepth)
@@ -117,7 +120,7 @@ object StemMixExporter {
                             val eq = if (channel == 0) eqLeft else eqRight
                             mixed = eq.process(mixed, 44100, eqLowDb, eqMidDb, eqHighDb)
                             val mastering = if (channel == 0) masteringLeft else masteringRight
-                            val finalSample = mastering.process(mixed * masterVolume.coerceIn(0f, 1f), 44100, compressorAmount, limiterEnabled, limiterCeilingDb, outputGainDb)
+                            val finalSample = mastering.process(mixed * masterVolume.coerceIn(0f, 1f) * section.mixGain, 44100, compressorAmount, limiterEnabled, limiterCeilingDb, outputGainDb)
                             buffer.putShort(finalSample.toInt().toShort())
                         }
                     }
