@@ -14,89 +14,87 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /**
- * First integration milestone: decode and separate one 7.8-second segment.
- * Deliberately rejects non-44.1-kHz input rather than silently feeding the
- * model audio at the wrong sample rate. Full-track chunk stitching is a later step.
+ * Accepts common input sample rates and converts the first 7.8 seconds to
+ * SCNet's fixed 44.1 kHz stereo format. Full-track stitching is not yet included.
  */
 object StemSeparationProcessor {
     private val names = listOf("vocals.wav", "drums.wav", "bass.wav", "other-instruments.wav")
+    private const val SEGMENT_SECONDS = 7.8
 
-    suspend fun exportFirstSegmentZip(
-        context: Context,
-        source: Uri,
-        destination: Uri
-    ) = withContext(Dispatchers.IO) {
-        val model = StemModelManager.modelFile(context)
-        check(model.exists() && model.length() == StemModelManager.MODEL_BYTES) {
-            "Unduh dan periksa model SCNet terlebih dahulu."
-        }
-        val (left, right) = decodeFirstSegment(context, source)
-        val env = OrtEnvironment.getEnvironment()
-        val options = OrtSession.SessionOptions().apply {
-            setIntraOpNumThreads(2)
-            setInterOpNumThreads(1)
-        }
-        val session = env.createSession(model.absolutePath, options)
-        try {
-            val separated = ScNetSpectralProcessor.runSegment(env, session, left, right)
-            val stream = context.contentResolver.openOutputStream(destination, "w")
-                ?: error("Tidak dapat membuka lokasi ekspor.")
-            ZipOutputStream(BufferedOutputStream(stream)).use { zip ->
-                names.forEachIndexed { index, name ->
-                    zip.putNextEntry(ZipEntry(name))
-                    writeWav(zip, separated.stems[index][0], separated.stems[index][1])
+    suspend fun exportFirstSegmentZip(context: Context, source: Uri, destination: Uri) =
+        withContext(Dispatchers.IO) {
+            val model = StemModelManager.modelFile(context)
+            check(model.exists() && model.length() == StemModelManager.MODEL_BYTES) {
+                "Unduh dan periksa model SCNet terlebih dahulu."
+            }
+            val (left, right) = decodeAndResampleFirstSegment(context, source)
+            val env = OrtEnvironment.getEnvironment()
+            val options = OrtSession.SessionOptions().apply {
+                setIntraOpNumThreads(2)
+                setInterOpNumThreads(1)
+            }
+            val session = env.createSession(model.absolutePath, options)
+            try {
+                val separated = ScNetSpectralProcessor.runSegment(env, session, left, right)
+                val stream = context.contentResolver.openOutputStream(destination, "w")
+                    ?: error("Tidak dapat membuka lokasi ekspor.")
+                ZipOutputStream(BufferedOutputStream(stream)).use { zip ->
+                    names.forEachIndexed { index, name ->
+                        zip.putNextEntry(ZipEntry(name))
+                        writeWav(zip, separated.stems[index][0], separated.stems[index][1])
+                        zip.closeEntry()
+                    }
+                    zip.putNextEntry(ZipEntry("README.txt"))
+                    zip.write(("AI DJ REMIX STUDIO - SCNet stem preview\n" +
+                        "Hasil ini hanya segmen pertama sepanjang 7.8 detik, bukan seluruh lagu.\n" +
+                        "Input sample rate otomatis dikonversi ke 44100 Hz (stereo internal).\n" +
+                        "Stem order: vocals, drums, bass, other instruments.\n" +
+                        "Source audio is processed locally on this device.\n").toByteArray(Charsets.UTF_8))
                     zip.closeEntry()
                 }
-                zip.putNextEntry(ZipEntry("README.txt"))
-                zip.write(("AI DJ REMIX STUDIO - SCNet stem preview\n" +
-                    "Hasil ini hanya segmen pertama sepanjang 7.8 detik, bukan seluruh lagu.\n" +
-                    "Stem order: vocals, drums, bass, other instruments.\n" +
-                    "Source audio is processed locally on this device.\n").toByteArray(Charsets.UTF_8))
-                zip.closeEntry()
+            } finally {
+                session.close()
+                options.close()
             }
-        } finally {
-            session.close()
-            options.close()
         }
-    }
 
-    private fun decodeFirstSegment(context: Context, uri: Uri): Pair<FloatArray, FloatArray> {
+    private fun decodeAndResampleFirstSegment(context: Context, uri: Uri): Pair<FloatArray, FloatArray> {
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
         try {
             extractor.setDataSource(context, uri, null)
             var track = -1
-            var format: MediaFormat? = null
+            var inputFormat: MediaFormat? = null
             for (i in 0 until extractor.trackCount) {
                 val candidate = extractor.getTrackFormat(i)
                 if ((candidate.getString(MediaFormat.KEY_MIME) ?: "").startsWith("audio/")) {
                     track = i
-                    format = candidate
+                    inputFormat = candidate
                     break
                 }
             }
-            require(track >= 0 && format != null) { "Audio tidak memiliki track yang dapat dibaca." }
-            val inputRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
-            require(inputRate == ScNetSpectralProcessor.SAMPLE_RATE) {
-                "Untuk tahap uji ini, audio harus 44.1 kHz. Konversi sample rate akan ditambahkan pada tahap berikutnya."
-            }
+            require(track >= 0 && inputFormat != null) { "Audio tidak memiliki track yang dapat dibaca." }
+            val declaredRate = inputFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+            require(declaredRate in 8000..192000) { "Sample rate tidak didukung: $declaredRate Hz." }
             extractor.selectTrack(track)
-            val mime = format.getString(MediaFormat.KEY_MIME)!!
-            codec = MediaCodec.createDecoderByType(mime)
-            codec.configure(format, null, null, 0)
+            codec = MediaCodec.createDecoderByType(inputFormat.getString(MediaFormat.KEY_MIME)!!)
+            codec.configure(inputFormat, null, null, 0)
             codec.start()
-            val channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+
+            var sampleRate = declaredRate
+            var channels = inputFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
             require(channels in 1..2) { "Audio harus mono atau stereo." }
-            val left = FloatArray(ScNetSpectralProcessor.SEGMENT_SAMPLES)
-            val right = FloatArray(ScNetSpectralProcessor.SEGMENT_SAMPLES)
+            var requiredFrames = ceil(sampleRate * SEGMENT_SECONDS).toInt() + 2
+            val leftIn = FloatArrayBuilder(requiredFrames)
+            val rightIn = FloatArrayBuilder(requiredFrames)
             val info = MediaCodec.BufferInfo()
             var inputDone = false
             var outputDone = false
-            var count = 0
-            while (!outputDone && count < left.size) {
+            while (!outputDone && leftIn.size < requiredFrames) {
                 if (!inputDone) {
                     val inputIndex = codec.dequeueInputBuffer(10_000)
                     if (inputIndex >= 0) {
@@ -112,39 +110,78 @@ object StemSeparationProcessor {
                         }
                     }
                 }
-                val outputIndex = codec.dequeueOutputBuffer(info, 10_000)
-                if (outputIndex >= 0) {
-                    val output = codec.getOutputBuffer(outputIndex)!!
-                    if (info.size > 0 && count < left.size) {
-                        val encoding = if (codec.outputFormat.containsKey(MediaFormat.KEY_PCM_ENCODING))
-                            codec.outputFormat.getInteger(MediaFormat.KEY_PCM_ENCODING) else android.media.AudioFormat.ENCODING_PCM_16BIT
-                        require(encoding == android.media.AudioFormat.ENCODING_PCM_16BIT) {
-                            "Decoder menghasilkan PCM selain 16-bit; format ini belum didukung."
+                when (val outputIndex = codec.dequeueOutputBuffer(info, 10_000)) {
+                    MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                        val outFormat = codec.outputFormat
+                        if (outFormat.containsKey(MediaFormat.KEY_SAMPLE_RATE)) sampleRate = outFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                        if (outFormat.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) channels = outFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                        require(sampleRate in 8000..192000 && channels in 1..2) {
+                            "Format decoder tidak didukung: $sampleRate Hz, $channels channel."
                         }
-                        output.position(info.offset)
-                        output.limit(info.offset + info.size)
-                        output.order(ByteOrder.LITTLE_ENDIAN)
-                        val frameBytes = channels * 2
-                        while (output.remaining() >= frameBytes && count < left.size) {
-                            val l = output.short / 32768f
-                            val r = if (channels == 2) output.short / 32768f else l
-                            left[count] = l
-                            right[count] = r
-                            count++
-                        }
+                        requiredFrames = ceil(sampleRate * SEGMENT_SECONDS).toInt() + 2
                     }
-                    outputDone = (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
-                    codec.releaseOutputBuffer(outputIndex, false)
+                    MediaCodec.INFO_TRY_AGAIN_LATER -> Unit
+                    else -> if (outputIndex >= 0) {
+                        val output = codec.getOutputBuffer(outputIndex)!!
+                        if (info.size > 0) {
+                            val encoding = if (codec.outputFormat.containsKey(MediaFormat.KEY_PCM_ENCODING))
+                                codec.outputFormat.getInteger(MediaFormat.KEY_PCM_ENCODING)
+                            else android.media.AudioFormat.ENCODING_PCM_16BIT
+                            require(encoding == android.media.AudioFormat.ENCODING_PCM_16BIT) {
+                                "Decoder menghasilkan PCM selain 16-bit; format ini belum didukung."
+                            }
+                            output.position(info.offset)
+                            output.limit(info.offset + info.size)
+                            output.order(ByteOrder.LITTLE_ENDIAN)
+                            val frameBytes = channels * 2
+                            while (output.remaining() >= frameBytes && leftIn.size < requiredFrames) {
+                                val l = output.short / 32768f
+                                val r = if (channels == 2) output.short / 32768f else l
+                                leftIn.add(l)
+                                rightIn.add(r)
+                            }
+                        }
+                        outputDone = (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
+                        codec.releaseOutputBuffer(outputIndex, false)
+                    }
                 }
             }
-            require(count > 0) { "Tidak ada audio yang berhasil didekode." }
-            // A short track is zero-padded to the fixed SCNet input length.
-            return left to right
+            require(leftIn.size > 0) { "Tidak ada audio yang berhasil didekode." }
+            return resampleStereo(leftIn.toArray(), rightIn.toArray(), sampleRate)
         } finally {
             try { codec?.stop() } catch (_: Exception) {}
             try { codec?.release() } catch (_: Exception) {}
             extractor.release()
         }
+    }
+
+    /** Linear interpolation into the model's exact fixed-length 44.1 kHz segment. */
+    private fun resampleStereo(left: FloatArray, right: FloatArray, sourceRate: Int): Pair<FloatArray, FloatArray> {
+        val targetSize = ScNetSpectralProcessor.SEGMENT_SAMPLES
+        val outL = FloatArray(targetSize)
+        val outR = FloatArray(targetSize)
+        val ratio = sourceRate.toDouble() / ScNetSpectralProcessor.SAMPLE_RATE.toDouble()
+        for (i in 0 until targetSize) {
+            val position = i * ratio
+            val index = position.toInt()
+            if (index >= left.size) break
+            val next = minOf(index + 1, left.lastIndex)
+            val fraction = (position - index).toFloat()
+            outL[i] = left[index] + (left[next] - left[index]) * fraction
+            outR[i] = right[index] + (right[next] - right[index]) * fraction
+        }
+        return outL to outR // remaining samples stay silent for clips shorter than 7.8 seconds
+    }
+
+    private class FloatArrayBuilder(capacity: Int) {
+        private var data = FloatArray(capacity.coerceAtLeast(16))
+        var size = 0
+            private set
+        fun add(value: Float) {
+            if (size == data.size) data = data.copyOf(data.size * 2)
+            data[size++] = value
+        }
+        fun toArray() = data.copyOf(size)
     }
 
     private fun writeWav(zip: ZipOutputStream, left: FloatArray, right: FloatArray) {
