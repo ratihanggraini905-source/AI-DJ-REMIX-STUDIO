@@ -420,8 +420,8 @@ private fun RemixDashboard() {
                 }
                 Slider(value = transitionBars.toFloat(), onValueChange = { transitionBars = it.toInt().coerceIn(1, 16) }, valueRange = 1f..16f, steps = 14, colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold))
                 Button(
-                    enabled = songUri != null && trackBUri != null && !isExporting,
-                    onClick = { dualMixExportPicker.launch("AI-DJ-TWO-TRACK-MIX.wav") },
+                    enabled = !isExporting,
+                    onClick = { if (songUri == null || trackBUri == null) dualMixStatus = "Impor Track A dan Track B terlebih dahulu." else dualMixExportPicker.launch("AI-DJ-TWO-TRACK-MIX.wav") },
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
                 ) {
@@ -480,7 +480,7 @@ private fun RemixDashboard() {
                         Text(if (liveDjPlayer?.isPlaying == true) "PAUSE LIVE" else "PLAY LIVE MIX")
                     }
                     OutlinedButton(
-                        enabled = liveDjPlayer != null,
+                        
                         onClick = {
                             liveDjPlayer?.stop()
                             liveDjPlayer?.release()
@@ -648,8 +648,8 @@ private fun RemixDashboard() {
                     }
                 } else {
                     Button(
-                        enabled = songUri != null && stemModelReady && !modelBusy,
-                        onClick = { stemZipPicker.launch("AI-DJ-SCNet-Stems-Preview.zip") },
+                        enabled = !modelBusy,
+                        onClick = { if (songUri == null) modelStatus = "Impor lagu terlebih dahulu." else if (!stemModelReady) modelStatus = "Unduh model AI terlebih dahulu." else stemZipPicker.launch("AI-DJ-SCNet-Stems-Preview.zip") },
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(containerColor = Panel2, contentColor = Gold)
                     ) {
@@ -1051,8 +1051,8 @@ private fun RemixDashboard() {
                     ) { Text("RESET MIX", color = Gold) }
                 }
                 Button(
-                    enabled = mixerFiles != null && !isExporting,
-                    onClick = { stemMixExportPicker.launch("AI-DJ-${selectedGenre.replace(" ", "-")}-MIX.wav") },
+                    enabled = !isExporting,
+                    onClick = { if (mixerFiles == null) mixerStatus = "Pisahkan lagu terlebih dahulu agar 4 stem tersedia." else stemMixExportPicker.launch("AI-DJ-${selectedGenre.replace(" ", "-")}-MIX.wav") },
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = Panel2, contentColor = Gold)
                 ) {
