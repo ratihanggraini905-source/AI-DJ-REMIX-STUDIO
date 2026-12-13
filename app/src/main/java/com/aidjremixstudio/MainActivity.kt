@@ -434,7 +434,7 @@ private fun RemixDashboard() {
                 Text("LIVE TWO-DECK MIX", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
-                        enabled = songUri != null && trackBUri != null && !isExporting,
+                        enabled = !isExporting,
                         onClick = {
                             val current = liveDjPlayer
                             if (current != null) {
@@ -691,7 +691,7 @@ private fun RemixDashboard() {
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                             ) { Text(if (mixerSolo == index) "SOLO ON" else "SOLO", color = if (mixerSolo == index) Gold else Muted, fontSize = 10.sp) }
                             TextButton(
-                                enabled = mixerFiles != null,
+                                enabled = true,
                                 onClick = {
                                     mixerMutes = mixerMutes.toMutableList().also { it[index] = !it[index] }
                                     mixerPlayer?.updateMix(mixerVolumes, mixerMutes, mixerSolo, mixerMasterVolume, mixerLimiterEnabled, sourceBpm, bpm)
@@ -700,7 +700,7 @@ private fun RemixDashboard() {
                             ) { Text(if (mixerMutes[index]) "MUTED" else "MUTE", color = if (mixerMutes[index]) Color(0xFFFF7777) else Muted, fontSize = 10.sp) }
                         }
                         Slider(
-                            enabled = mixerFiles != null,
+                            enabled = true,
                             value = mixerVolumes[index],
                             onValueChange = { value ->
                                 mixerVolumes = mixerVolumes.toMutableList().also { it[index] = value }
@@ -718,7 +718,7 @@ private fun RemixDashboard() {
                     Text("${sourceBpm.toInt()} BPM", color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
                 Slider(
-                    enabled = mixerFiles != null,
+                    enabled = true,
                     value = sourceBpm,
                     onValueChange = { value ->
                         sourceBpm = value
@@ -763,7 +763,7 @@ private fun RemixDashboard() {
                     Text("${bpm.toInt()} BPM", color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
                 Slider(
-                    enabled = mixerFiles != null,
+                    enabled = true,
                     value = bpm,
                     onValueChange = { value ->
                         bpm = value
@@ -799,7 +799,7 @@ private fun RemixDashboard() {
                     Text("${beatLevel.toInt()}%", color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
                 Slider(
-                    enabled = mixerFiles != null,
+                    enabled = true,
                     value = beatLevel,
                     onValueChange = { value ->
                         beatLevel = value
@@ -883,7 +883,7 @@ private fun RemixDashboard() {
                     Text("${if (eqLowDb > 0f) "+" else ""}${eqLowDb.toInt()} dB", color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
                 Slider(
-                    enabled = mixerFiles != null,
+                    enabled = true,
                     value = eqLowDb,
                     onValueChange = { value ->
                         eqLowDb = value
@@ -898,7 +898,7 @@ private fun RemixDashboard() {
                     Text("${if (eqMidDb > 0f) "+" else ""}${eqMidDb.toInt()} dB", color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
                 Slider(
-                    enabled = mixerFiles != null,
+                    enabled = true,
                     value = eqMidDb,
                     onValueChange = { value ->
                         eqMidDb = value
@@ -913,7 +913,7 @@ private fun RemixDashboard() {
                     Text("${if (eqHighDb > 0f) "+" else ""}${eqHighDb.toInt()} dB", color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
                 Slider(
-                    enabled = mixerFiles != null,
+                    enabled = true,
                     value = eqHighDb,
                     onValueChange = { value ->
                         eqHighDb = value
@@ -931,7 +931,7 @@ private fun RemixDashboard() {
                     Text("${(mixerMasterVolume * 100).toInt()}%", color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
                 Slider(
-                    enabled = mixerFiles != null,
+                    enabled = true,
                     value = mixerMasterVolume,
                     onValueChange = { value ->
                         mixerMasterVolume = value
@@ -962,7 +962,7 @@ private fun RemixDashboard() {
                     Text("${compressorAmount.toInt()}%", color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
                 Slider(
-                    enabled = mixerFiles != null,
+                    enabled = true,
                     value = compressorAmount,
                     onValueChange = { value ->
                         compressorAmount = value
@@ -992,7 +992,7 @@ private fun RemixDashboard() {
                     Text("${if (outputGainDb > 0f) "+" else ""}${outputGainDb.toInt()} dB", color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
                 Slider(
-                    enabled = mixerFiles != null,
+                    enabled = true,
                     value = outputGainDb,
                     onValueChange = { value ->
                         outputGainDb = value
@@ -1004,7 +1004,7 @@ private fun RemixDashboard() {
                 Text("Pemrosesan dinamika lokal. Ini bukan pengukuran LUFS terintegrasi atau mastering otomatis berbasis genre.", color = Muted, fontSize = 10.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
-                        enabled = mixerFiles != null,
+                        enabled = true,
                         onClick = {
                             if (mixerPlaying) {
                                 mixerPlayer?.stop()
@@ -1038,7 +1038,7 @@ private fun RemixDashboard() {
                         Text(if (mixerPlaying) "STOP MIX" else "PLAY MIX")
                     }
                     OutlinedButton(
-                        enabled = mixerFiles != null,
+                        enabled = true,
                         onClick = {
                             mixerVolumes = listOf(0.85f, 0.85f, 0.85f, 0.85f)
                             mixerMutes = listOf(false, false, false, false)
