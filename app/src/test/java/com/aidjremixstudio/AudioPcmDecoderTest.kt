@@ -65,6 +65,45 @@ class AudioPcmDecoderTest {
     }
 
     @Test
+    fun resamplerWritesExpectedFrameCountFor96Khz() {
+        val source = File.createTempFile("dj_pcm_96_test_", ".pcm")
+        val target = File.createTempFile("dj_pcm_96_out_", ".pcm")
+        try {
+            val data = ByteBuffer.allocate(441 * 4).order(ByteOrder.LITTLE_ENDIAN)
+            repeat(441) { data.putShort(2000).putShort((-2000).toShort()) }
+            source.writeBytes(data.array())
+
+            AudioPcmDecoder.resamplePcm16StereoFile(source, target, 44100, 96000)
+
+            assertEquals(960L * 4L, target.length())
+            val first = ByteBuffer.wrap(target.readBytes(), 0, 4).order(ByteOrder.LITTLE_ENDIAN)
+            assertEquals(2000.toShort(), first.short)
+            assertEquals((-2000).toShort(), first.short)
+        } finally {
+            source.delete()
+            target.delete()
+        }
+    }
+
+    @Test
+    fun resamplerRejectsIncompleteStereoFrame() {
+        val source = File.createTempFile("dj_pcm_bad_", ".pcm")
+        val target = File.createTempFile("dj_pcm_bad_out_", ".pcm")
+        try {
+            source.writeBytes(byteArrayOf(1, 2, 3))
+            try {
+                AudioPcmDecoder.resamplePcm16StereoFile(source, target, 44100, 48000)
+                throw AssertionError("Expected incomplete PCM frame to be rejected")
+            } catch (_: IllegalArgumentException) {
+                // Expected: stereo PCM16 frame is exactly four bytes.
+            }
+        } finally {
+            source.delete()
+            target.delete()
+        }
+    }
+
+    @Test
     fun resamplerWritesExpectedFrameCountFor48Khz() {
         val source = File.createTempFile("dj_pcm_test_", ".pcm")
         val target = File.createTempFile("dj_pcm_out_", ".pcm")
