@@ -29,7 +29,9 @@ object StemMixExporter {
         performanceMode: String = "Off",
         performanceAmount: Float = 0.75f,
         filterMode: String = "Off",
-        filterDepth: Float = 0.65f
+        filterDepth: Float = 0.65f,
+        echoMode: String = "Off",
+        echoDepth: Float = 0.35f
     ) = withContext(Dispatchers.IO) {
         require(files.size == 4 && files.all { it.exists() && it.length() >= 4L }) { "Empat stem belum tersedia." }
         val sourceFrames = files.minOf { it.length() / 4L }
@@ -50,6 +52,8 @@ object StemMixExporter {
                 var outputFrame = 0L
                 val filterLeft = DjFilterEngine()
                 val filterRight = DjFilterEngine()
+                val echoLeft = DjEchoEngine()
+                val echoRight = DjEchoEngine()
                 var remaining = frames
                 val gains = FloatArray(4) { volumes.getOrElse(it) { 0f }.coerceIn(0f, 1f) }
                 val muted = BooleanArray(4) { mutes.getOrElse(it) { false } }
@@ -84,6 +88,8 @@ object StemMixExporter {
                             mixed = DjBeatEngine.applyPerformance(mixed, outputFrame + frame, 44100, targetBpm, performanceMode, performanceAmount)
                             val filter = if (channel == 0) filterLeft else filterRight
                             mixed = filter.process(mixed, outputFrame + frame, frames, 44100, targetBpm, filterMode, filterDepth)
+                            val echo = if (channel == 0) echoLeft else echoRight
+                            mixed = echo.process(mixed, 44100, targetBpm, echoMode, echoDepth)
                             val mastered = mixed * masterVolume.coerceIn(0f, 1f)
                             val ceiling = 32700f
                             val finalSample = if (limiterEnabled) mastered.coerceIn(-ceiling, ceiling) else mastered.coerceIn(-32768f, 32767f)
