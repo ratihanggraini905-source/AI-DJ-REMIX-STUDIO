@@ -22,7 +22,10 @@ object StemMixExporter {
         masterVolume: Float = 1f,
         limiterEnabled: Boolean = true,
         sourceBpm: Float = 120f,
-        targetBpm: Float = 120f
+        targetBpm: Float = 120f,
+        beatEnabled: Boolean = false,
+        beatStyle: String = "Basic",
+        beatLevel: Float = 0.55f
     ) = withContext(Dispatchers.IO) {
         require(files.size == 4 && files.all { it.exists() && it.length() >= 4L }) { "Empat stem belum tersedia." }
         val sourceFrames = files.minOf { it.length() / 4L }
@@ -71,6 +74,7 @@ object StemMixExporter {
                                     mixed += (a + (b - a) * fraction) * gains[stem]
                                 }
                             }
+                            if (beatEnabled) mixed += DjBeatEngine.sample(outputFrame + frame, 44100, targetBpm, beatStyle) * beatLevel.coerceIn(0f, 1f) * 32767f
                             val mastered = mixed * masterVolume.coerceIn(0f, 1f)
                             val ceiling = 32700f
                             val finalSample = if (limiterEnabled) mastered.coerceIn(-ceiling, ceiling) else mastered.coerceIn(-32768f, 32767f)
