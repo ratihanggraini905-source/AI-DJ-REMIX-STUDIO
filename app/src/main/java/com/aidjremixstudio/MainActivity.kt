@@ -69,6 +69,7 @@ private fun RemixDashboard() {
     var trackBName by remember { mutableStateOf("Belum ada lagu B") }
     var trackBBpm by remember { mutableFloatStateOf(120f) }
     var transitionBars by remember { mutableIntStateOf(4) }
+    var outputSampleRate by remember { mutableIntStateOf(44100) }
     var dualMixStatus by remember { mutableStateOf("Impor dua lagu untuk membuat Auto DJ Mix.") }
     var liveDjPlayer by remember { mutableStateOf<LiveDualTrackPlayer?>(null) }
     var liveDjCrossfade by remember { mutableFloatStateOf(0f) }
@@ -136,11 +137,11 @@ private fun RemixDashboard() {
                 val pcmB = File.createTempFile("dj_track_b_", ".pcm", context.cacheDir)
                 try {
                     withContext(Dispatchers.IO) {
-                        AudioPcmDecoder.decodeTo44100Stereo(context, first, pcmA)
-                        AudioPcmDecoder.decodeTo44100Stereo(context, second, pcmB)
+                        AudioPcmDecoder.decodeToStereoPcm16(context, first, pcmA, outputSampleRate)
+                        AudioPcmDecoder.decodeToStereoPcm16(context, second, pcmB, outputSampleRate)
                     }
                     dualMixStatus = "Membuat crossfade sesuai ketukan…"
-                    DualTrackAutoMixEngine.export(context, pcmA, pcmB, target, sourceBpm, trackBBpm, bpm, transitionBars)
+                    DualTrackAutoMixEngine.export(context, pcmA, pcmB, target, sourceBpm, trackBBpm, bpm, transitionBars, outputSampleRate)
                     dualMixStatus = "Auto DJ Mix berhasil diekspor sebagai WAV."
                 } catch (e: Exception) {
                     dualMixStatus = "Auto DJ Mix gagal: ${e.message ?: "format audio tidak didukung"}"
@@ -402,7 +403,18 @@ private fun RemixDashboard() {
                 }
                 Slider(value = trackBBpm, onValueChange = { trackBBpm = it }, valueRange = 70f..180f, colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("CROSSFADE", color = Muted, fontSize = 11.sp)
+                    Text("OUTPUT SAMPLE RATE", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(44100, 48000, 96000).forEach { rate ->
+                        FilterChip(
+                            selected = outputSampleRate == rate,
+                            onClick = { outputSampleRate = rate },
+                            label = { Text(if (rate == 44100) "44.1 kHz" else if (rate == 48000) "48 kHz" else "96 kHz") },
+                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Gold, selectedLabelColor = Ink)
+                        )
+                    }
+                }
+                Text("CROSSFADE", color = Muted, fontSize = 11.sp)
                     Spacer(Modifier.weight(1f))
                     Text("$transitionBars bars", color = Gold, fontWeight = FontWeight.Bold)
                 }
